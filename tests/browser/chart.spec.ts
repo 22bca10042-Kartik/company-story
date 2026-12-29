@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const column = (page: Page, year: string) => page.locator('#numbers').getByRole('button', { name: new RegExp(`^${year}:`) })
+const detail = (page: Page) => page.locator('.detail')
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.headline')).toBeVisible()
+})
+
+test('moving the mouse from a year to its link keeps that year', async ({ page }) => {
+  await column(page, '2023-24').click()
+  const link = detail(page).getByRole('link', { name: '2023-24 may be in crores, not lakhs', exact: true })
+  await link.scrollIntoViewIfNeeded()
+  const from = (await column(page, '2023-24').boundingBox())!
+  const to = (await link.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height - 30)
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 40 })
+  await expect(detail(page).getByRole('heading')).toHaveText('2023-24')
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page).toHaveURL(/#problem-1$/)
+})
+
+test('hovering does not change the chosen year', async ({ page }) => {
+  await expect(detail(page).getByRole('heading')).toHaveText('2024-25')
+  await column(page, '2017-18').hover()
+  await expect(detail(page).getByRole('heading')).toHaveText('2024-25')
+})
+
+test('the keyboard can choose a year', async ({ page }) => {
+  await column(page, '2024-25').focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(column(page, '2023-24')).toBeFocused()
+  await expect(detail(page).getByRole('heading')).toHaveText('2023-24')
+  await page.keyboard.press('Home')
+  await expect(detail(page).getByRole('heading')).toHaveText('2016-17')
+  await page.keyboard.press('ArrowLeft')
+  await expect(detail(page).getByRole('heading')).toHaveText('2016-17')
+  await page.keyboard.press('End')
+  await expect(detail(page).getByRole('heading')).toHaveText('2024-25')
+  for (const [key, year] of [['Enter', '2018-19'], ['Space', '2019-20']] as const) {
+    await column(page, year).focus()
+    await page.keyboard.press(key)
+    await expect(detail(page).getByRole('heading')).toHaveText(year)
+  }
+})
+
+test('the suggestion is an outline beside the filed bar, and never replaces it', async ({ page }) => {
+  await column(page, '2023-24').click()
+  await expect(detail(page)).toContainText('Filed revenue₹8.91 lakh')
+  await expect(detail(page)).toContainText('Suggested revenue₹8.91 crore')
+  await expect(detail(page)).toContainText('Needs verification')
+  await expect(page.locator('.bar-revenue.suggested')).toHaveCount(0)
+  await page.getByRole('button', { name: 'With suggestion' }).click()
+  const outline = page.locator('.bar-revenue.suggested')
+  await expect(outline).toHaveCount(1)
+  await expect(outline).toHaveCSS('border-top-style', 'dashed')
+  await expect(column(page, '2023-24').locator('.bar-revenue:not(.suggested) .value')).toHaveText('0.09')
+})
+
+test('a year after an unverified one shows no confirmed growth', async ({ page }) => {
+  await expect(detail(page)).toContainText('76% above 2022-23, two years earlier')
+  await expect(page.locator('main')).not.toContainText(/26%/)
+})

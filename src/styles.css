@@ -94,6 +94,10 @@ section { padding-block: clamp(36px, 6vw, 64px); }
   padding: 26px 0 22px; border: 0; background: linear-gradient(var(--wash), var(--wash)) no-repeat center / 0 100%;
 }
 .column[aria-pressed='true'] { background-size: 100% 100%; }
+@media (hover: hover) {
+  .column:not([aria-pressed='true']):hover { background-size: 100% 100%; }
+  .column:hover .year-label { color: var(--ink); text-decoration: underline; text-underline-offset: 0.25em; }
+}
 .column:focus-visible { outline-offset: -3px; }
 .revenue-zone, .profit-zone { position: relative; width: 100%; }
 .revenue-zone { border-bottom: 1px solid var(--ink); }

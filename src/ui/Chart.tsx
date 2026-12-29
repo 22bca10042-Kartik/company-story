@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { formatExact, formatMoney, formatOnScale, scaleFor, type Scale } from '../domain/money'
 import { compareRevenue, marginOf, type ChartYear } from '../domain/story'
 import type { Figures } from '../domain/types'
@@ -34,6 +34,15 @@ export function Chart({ rows }: { rows: ChartYear[] }) {
   const at = Math.min(selected, rows.length - 1)
   const row = rows[at]!
 
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: rows.length - 1 }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    const target = Math.min(rows.length - 1, Math.max(0, next))
+    setSelected(target)
+    event.currentTarget.querySelectorAll('button')[target]?.focus()
+  }
+
   return (
     <section id="numbers" aria-labelledby="numbers-title">
       <div className="section-head">
@@ -58,6 +67,9 @@ export function Chart({ rows }: { rows: ChartYear[] }) {
         <div className="plot" ref={plot}>
           <div
             className="columns"
+            role="toolbar"
+            aria-label="Choose a year"
+            onKeyDown={move}
             style={{ '--count': rows.length, '--zero': `${(profitTop / profitRange) * 100}%` } as CSSProperties}
           >
             {rows.map((item, index) => (
@@ -102,8 +114,8 @@ function Column({ row, suggested, cut, selected, onSelect, revenueShare, profitS
       type="button"
       className={`column${figures ? '' : ' missing'}${row.issue ? ' marked' : ''}${cut ? ' cut' : ''}`}
       aria-pressed={selected}
+      tabIndex={selected ? 0 : -1}
       onClick={onSelect}
-      onPointerEnter={(event) => event.pointerType === 'mouse' && onSelect()}
     >
       <span className="visually-hidden">{label}</span>
       <span className="revenue-zone" aria-hidden="true">
