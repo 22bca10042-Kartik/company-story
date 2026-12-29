@@ -2,8 +2,10 @@ import type { Check } from '../types'
 import { checkDates } from './dates'
 import { checkDirectors } from './directors'
 import { checkDuplicates } from './duplicates'
+import { checkForms } from './forms'
 import { checkMissingAccounts, checkMissingReturns } from './gaps'
 import { checkLoans } from './loans'
+import { checkPlausible } from './plausible'
 import { checkRevisions } from './revisions'
 import { checkTiming } from './timing'
 import { checkMixedUnits, checkUnitSlips } from './units'
@@ -12,6 +14,8 @@ import { checkMixedUnits, checkUnitSlips } from './units'
 export const CHECKS: Check[] = [
   checkDates,
   checkDuplicates,
+  checkForms,
+  checkPlausible,
   checkMixedUnits,
   checkRevisions,
   checkUnitSlips,

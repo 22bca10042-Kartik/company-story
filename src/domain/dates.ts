@@ -53,6 +53,8 @@ export function yearOfDate(iso: string): string {
   return yearLabel(month >= 4 ? year : year - 1)
 }
 
+export const yearEnd = (label: string) => `${yearStart(label) + 1}-03-31`
+
 export function parseYear(value: unknown): string | null {
   const match = /^(\d{4})\s*[-–/]\s*(\d{2}|\d{4})$/.exec(String(value ?? '').trim())
   if (!match) return null
@@ -66,8 +68,8 @@ export function yearsBetween(first: string, last: string): string[] {
   return Array.from({ length: Math.max(0, count) }, (_, i) => yearLabel(from + i))
 }
 
-/** 30 days after the last date for the yearly shareholders' meeting, 30 September. */
-export const accountsDue = (year: string) => `${yearStart(year) + 1}-10-30`
+/** 30 days after the last date for the yearly shareholders' meeting: 30 September, or 31 December for a new company's first one. */
+export const accountsDue = (year: string, first = false) => (first ? `${yearStart(year) + 2}-01-30` : `${yearStart(year) + 1}-10-30`)
 
 /** 60 days after the same meeting. */
-export const annualReturnDue = (year: string) => `${yearStart(year) + 1}-11-29`
+export const annualReturnDue = (year: string, first = false) => (first ? `${yearStart(year) + 2}-03-01` : `${yearStart(year) + 1}-11-29`)

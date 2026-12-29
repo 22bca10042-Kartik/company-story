@@ -1,6 +1,7 @@
 import { accountsDue, formatDate } from '../dates'
 import type { Check, Issue } from '../types'
 import { list, listYears, plural, sentenceCase } from '../words'
+import { firstYear } from './gaps'
 import { readSequence } from './sequence'
 
 const EXTENDED_YEAR = '2019-20'
@@ -9,24 +10,25 @@ export const checkTiming: Check = (filings) => {
   const issues: Issue[] = []
   const { outOfOrder } = readSequence(filings.filter(({ use }) => use !== 'doubtful'))
   const outOfOrderKeys = new Set(outOfOrder.map(({ key }) => key))
+  const first = firstYear(filings)
   const firstForYear = new Map(
     filings
-      .filter(({ kind, filed, use }) => kind === 'accounts' && filed && use !== 'repeat')
+      .filter(({ kind, filed, use, dateDoubt }) => kind === 'accounts' && filed && use !== 'repeat' && !dateDoubt)
       .sort((a, b) => b.filed!.localeCompare(a.filed!))
       .map((filing) => [filing.year!, filing]),
   )
   const late = [...firstForYear.values()]
-    .filter(({ year, filed }) => filed! > accountsDue(year!))
+    .filter(({ year, filed }) => filed! > accountsDue(year!, year === first))
     .sort((a, b) => a.year!.localeCompare(b.year!))
 
   if (late.length) {
     const one = late.length === 1
     const strange = late.filter(({ key }) => outOfOrderKeys.has(key))
-    const extended = late.some(({ year }) => year === EXTENDED_YEAR)
+    const extended = late.some(({ year }) => year === EXTENDED_YEAR && year !== first)
     issues.push({
       code: 'late-accounts',
       title: one ? `The ${late[0]!.year} accounts came after the usual date` : `Accounts came after the usual date for ${plural(late.length, 'year')}`,
-      found: `Accounts are normally due by 30 October. ${list(late.map(({ id, filed }) => `${id} was filed on ${formatDate(filed!)}`), 4)}.${strange.length ? ` ${list(strange.map(({ id }) => id))} also ${strange.length === 1 ? 'has a lower number than filings' : 'have lower numbers than filings'} dated earlier.` : ''}`,
+      found: `Accounts are normally due by 30 October${late.some(({ year }) => year === first) ? ', or 30 January for a company’s first accounts' : ''}. ${list(late.map(({ id, filed }) => `${id} was filed on ${formatDate(filed!)}`), 4)}.${strange.length ? ` ${list(strange.map(({ id }) => id))} also ${strange.length === 1 ? 'has a lower number than filings' : 'have lower numbers than filings'} dated earlier.` : ''}`,
       action: `We used the figures as filed.${extended ? ' For 2019-20, Covid rules gave companies until 31 December 2020 to hold the yearly meeting, and accounts are due 30 days after it. So these may have been on time.' : ''}`,
       confirm: `Check the date of the yearly shareholders’ meeting for ${listYears(late.map(({ year }) => year!))}.`,
       outcome: 'open',

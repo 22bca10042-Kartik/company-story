@@ -39,6 +39,7 @@ export interface Filing {
   figures: Figures | null
   suggestion: Suggestion | null
   doubt: string | null
+  dateDoubt: boolean
   use: Use
   raw: RawRecord
 }
@@ -51,7 +52,7 @@ export interface Rejected {
   reason: string
 }
 
-export type Outcome = 'fixed' | 'assumed' | 'suggested' | 'conflict' | 'unusual' | 'open'
+export type Outcome = 'fixed' | 'assumed' | 'suggested' | 'conflict' | 'warning' | 'unusual' | 'open'
 
 export interface Issue {
   code: string

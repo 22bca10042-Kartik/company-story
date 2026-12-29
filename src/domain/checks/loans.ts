@@ -14,8 +14,8 @@ export interface Loan {
   left: number
 }
 
-/** 'over' repays more than is left, 'early' comes before the loan, 'unclear' fits several loans. */
-type Match = 'ok' | 'over' | 'early' | 'unclear' | 'unknown'
+/** 'over' repays more than is left, 'early' comes before the loan, 'unclear' fits several loans, 'flagged' has an amount already in doubt. */
+type Match = 'ok' | 'over' | 'early' | 'unclear' | 'unknown' | 'flagged'
 
 export interface Repayment {
   repaid: Filing
@@ -28,11 +28,13 @@ const inOrder = (a: Filing, b: Filing) => (a.filed ?? '9999').localeCompare(b.fi
 /** Takes each repayment off the one loan it can belong to. Anything else is left unmatched, never guessed. */
 export function readLoans(filings: Filing[]) {
   const ofKind = (kind: Kind) => active(filings).filter((filing) => filing.kind === kind).sort(inOrder)
-  const loans = ofKind('loan').map((filing): Loan => ({ filing, left: loanAmount(filing) }))
+  const flagged = new Set(ofKind('loan').filter((filing) => loanAmount(filing) <= 0).map((filing) => lenderOf(filing).toLowerCase()))
+  const loans = ofKind('loan').filter((filing) => loanAmount(filing) > 0).map((filing): Loan => ({ filing, left: loanAmount(filing) }))
   const byLender = groupBy(loans, ({ filing }) => lenderOf(filing).toLowerCase())
 
   const settle = (repaid: Filing): Repayment => {
     const amount = loanAmount(repaid)
+    if (amount <= 0 || flagged.has(lenderOf(repaid).toLowerCase())) return { repaid, loan: null, match: 'flagged' }
     const all = byLender.get(lenderOf(repaid).toLowerCase()) ?? []
     const earlier = all.filter(({ filing }) => !repaid.filed || !filing.filed || filing.filed <= repaid.filed)
     const fits = earlier.filter(({ left }) => left > 0 && left >= amount)
@@ -58,7 +60,7 @@ export const checkLoans: Check = (filings) => {
   const sequence = readSequence(filings)
 
   for (const { repaid, loan, match } of readLoans(filings).repayments) {
-    if (match === 'ok') continue
+    if (match === 'ok' || match === 'flagged') continue
     const amount = formatMoney(loanAmount(repaid))
     if (match === 'unclear') {
       issues.push({
@@ -120,7 +122,7 @@ export const checkLoans: Check = (filings) => {
     })
   }
   return {
-    filings: filings.map((filing) => (doubtful.has(filing.key) ? { ...filing, use: 'doubtful' } : filing)),
+    filings: filings.map((filing) => (doubtful.has(filing.key) ? { ...filing, use: 'doubtful', dateDoubt: true, doubt: 'It is dated before the loan was registered.' } : filing)),
     issues,
   }
 }

@@ -2,12 +2,16 @@ import type { Check, Filing, Issue } from '../types'
 import { textOf } from '../words'
 import { active } from './select'
 
+const tidy = (name: string) => name.replace(/\s+/g, ' ')
 const nameOf = (filing: Filing) => textOf(filing.raw.name)
 
 export const foundingDirectors = (filing: Filing): string[] =>
   Array.isArray(filing.raw.directors)
     ? filing.raw.directors.map(textOf).filter(Boolean)
     : []
+
+const sameName = (a: string, b: string) => clean(a) === clean(b)
+const clean = (name: string) => name.replace(/\s+/g, ' ').toLowerCase()
 
 export function readBoard(filings: Filing[]) {
   const events = active(filings)
@@ -16,11 +20,11 @@ export function readBoard(filings: Filing[]) {
   const board: string[] = []
   const strangers: Filing[] = []
   for (const filing of events) {
-    if (filing.kind === 'incorporation') board.push(...foundingDirectors(filing))
+    if (filing.kind === 'incorporation') board.push(...foundingDirectors(filing).map(tidy))
     else if (filing.kind === 'director-joined') {
-      if (!board.includes(nameOf(filing))) board.push(nameOf(filing))
+      if (!board.some((name) => sameName(name, nameOf(filing)))) board.push(tidy(nameOf(filing)))
     } else {
-      const at = board.indexOf(nameOf(filing))
+      const at = board.findIndex((name) => sameName(name, nameOf(filing)))
       if (at >= 0) board.splice(at, 1)
       else strangers.push(filing)
     }

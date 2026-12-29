@@ -13,7 +13,8 @@ const OUTCOME: Record<Outcome, string> = {
   fixed: 'Settled',
   assumed: 'Our best reading',
   suggested: 'Correction suggested',
-  conflict: 'Does not add up',
+  conflict: 'Records disagree',
+  warning: 'Probably a mistake',
   unusual: 'Unusual, worth a check',
   open: 'Needs an answer',
 }
@@ -41,7 +42,7 @@ export function Problems({ company, issues, filings }: { company: string; issues
   }, [])
 
   const count = (...outcomes: Outcome[]) => issues.filter(({ outcome }) => outcomes.includes(outcome)).length
-  const unanswered = count('open', 'conflict', 'unusual')
+  const unanswered = count('open', 'conflict', 'warning', 'unusual')
   const parts = [
     count('fixed') && `${count('fixed')} settled`,
     count('assumed') && `${count('assumed')} our best reading`,

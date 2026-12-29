@@ -1,5 +1,5 @@
 import type { Analysis } from './analyse'
-import { accountsOf, active, isReliable } from './checks/select'
+import { accountsOf, active, isReliable, latestDate, startOf } from './checks/select'
 import { foundingDirectors, readBoard } from './checks/directors'
 import { lenderOf, loanAmount, readLoans, type Loan } from './checks/loans'
 import { formatDate, yearOfDate, yearsBetween, yearStart } from './dates'
@@ -67,7 +67,7 @@ export interface Story {
 const MAX_EVENTS = 6
 const MILESTONES = [1_000_000_000, 100_000_000, 10_000_000]
 const LOAN_ISSUES = new Set(['loan-order', 'loan-over', 'loan-unclear', 'unknown-loan'])
-const FIGURE_ISSUES = new Set(['unit-slip', 'huge-jump', 'revised', 'missing-accounts'])
+const FIGURE_ISSUES = new Set(['unit-slip', 'huge-jump', 'revised', 'missing-accounts', 'negative-revenue', 'profit-above-revenue', 'future-date', 'early-filing', 'before-start'])
 
 const percent = (ratio: number) => `${Math.abs(Math.round(ratio * 100)).toLocaleString('en-IN')}%`
 
@@ -90,6 +90,7 @@ const resultText = (profit: number) =>
 export function eventText(filing: Filing): string {
   const { raw } = filing
   const money = (field: string) => formatMoney(parseAmount(raw[field]) ?? 0)
+  if (filing.use === 'unverified' && filing.kind !== 'annual-return') return `“${filing.form}” needs verification. It gives an amount of ${money(filing.kind === 'allotment' ? 'raised_inr' : 'amount_inr')}.`
   switch (filing.kind) {
     case 'incorporation': {
       const directors = foundingDirectors(filing)
@@ -251,7 +252,7 @@ function describeOutcomes(issues: NumberedIssue[]): string {
   const settled = count('fixed')
   const suggested = count('suggested')
   const judged = count('assumed')
-  const open = count('open', 'conflict', 'unusual')
+  const open = count('open', 'conflict', 'warning', 'unusual')
   if (issues.length === 1) return settled ? 'We settled it.' : suggested ? 'We suggest a correction, which needs verification.' : judged ? 'We made a judgement, which needs checking.' : 'It needs an answer.'
   const ours = [
     settled && `settled ${settled === issues.length ? 'all of them' : countWord(settled)}`,
@@ -265,8 +266,8 @@ function describeOutcomes(issues: NumberedIssue[]): string {
 
 function buildSummary(filings: Filing[], issues: NumberedIssue[], chart: ChartYear[]): string[] {
   const sentences: string[] = []
-  const start = filings.find(({ kind }) => kind === 'incorporation')
-  if (start?.filed) {
+  const start = startOf(filings)
+  if (start) {
     const directors = foundingDirectors(start)
     sentences.push(
       `The company started on ${formatDate(start.filed)}${directors.length ? ` with ${list(directors)} as ${directors.length === 1 ? 'its director' : 'directors'}` : ''}.`,
@@ -295,10 +296,16 @@ function buildSummary(filings: Filing[], issues: NumberedIssue[], chart: ChartYe
 
 function describeLoans(filings: Filing[], issues: NumberedIssue[]): Fact | null {
   const { loans, repayments } = readLoans(filings)
-  if (!loans.length && !repayments.length) return null
-  if (repayments.some(({ match }) => match !== 'ok')) {
-    const issue = issues.find(({ code }) => LOAN_ISSUES.has(code)) ?? null
-    return { label: 'Loan status', value: 'Not confirmed', note: 'The repayment records do not agree, so we cannot work out a balance', issue }
+  const records = active(filings).filter(({ kind }) => kind === 'loan' || kind === 'loan-repaid')
+  if (!records.length) return null
+  const issue = issues.find(({ code }) => LOAN_ISSUES.has(code))
+  if (issue || repayments.some(({ match }) => match !== 'ok')) {
+    return { label: 'Loan status', value: 'Not confirmed', note: 'The repayment records do not agree, so we cannot work out a balance', issue: issue ?? null }
+  }
+  const doubted = records.filter((filing) => filing.use !== 'used' || loanAmount(filing) <= 0).map(({ key }) => key)
+  if (doubted.length) {
+    const cause = issues.find(({ filings: keys }) => keys.some((key) => doubted.includes(key))) ?? null
+    return { label: 'Loan status', value: 'Not confirmed', note: 'A loan record needs checking, so we cannot work out a balance', issue: cause }
   }
   const total = (items: Loan[], amount: (loan: Loan) => number) => items.reduce((sum, loan) => sum + amount(loan), 0)
   const open = loans.filter(({ left }) => left > 0)
@@ -325,9 +332,10 @@ function buildFacts(filings: Filing[], issues: NumberedIssue[], chart: ChartYear
     )
   }
 
-  const { board } = readBoard(filings)
+  const { board } = readBoard(filings.filter(({ kind, use }) => kind === 'incorporation' || use !== 'doubtful'))
   if (board.length) {
-    facts.push({ label: 'Directors now', value: list(board, 3), note: 'Going by the filings on record', issue: null })
+    const latestFiling = latestDate(filings)
+    facts.push({ label: 'Directors on record', value: list(board, 3), note: latestFiling ? `Filings up to ${formatDate(latestFiling)}` : 'No filing has a usable date', issue: null })
   }
 
   const loanFact = describeLoans(filings, issues)
@@ -349,7 +357,7 @@ export function buildStory(analysis: Analysis): Story {
   const chartYears = reported.length ? yearsBetween(reported[0]!, reported.at(-1)!) : []
   const chart = buildChart(analysis, chartYears)
 
-  const started = filings.find(({ kind }) => kind === 'incorporation')?.filed
+  const started = startOf(filings)?.filed
   const partYear = started && !started.endsWith('-04-01') ? yearOfDate(started) : null
 
   const chapterYears = [...new Set([...chartYears, ...eventsByYear.keys()])].sort()

@@ -2,22 +2,36 @@ import { annualReturnDue, yearLabel, yearOfDate, yearsBetween, yearStart } from 
 import { formatMoney, parseAmount } from '../money'
 import type { Check, Filing, Issue } from '../types'
 import { countWord, listYears, plural, sentenceCase } from '../words'
-import { accountsOf, active, isReliable } from './select'
+import { accountsOf, active, isReliable, latestDate, startOf } from './select'
 
-function expectedYears(filings: Filing[]): string[] {
-  const reported = active(filings)
+const reportedYears = (filings: Filing[]) =>
+  active(filings)
     .filter(({ kind, use }) => use !== 'doubtful' && (kind === 'accounts' || kind === 'annual-return'))
     .map(({ year }) => year!)
     .sort()
+
+function expectedYears(filings: Filing[]): string[] {
+  const reported = reportedYears(filings)
   const last = reported.at(-1)
   if (!last) return []
 
-  const started = filings.find(({ kind, filed }) => kind === 'incorporation' && filed)?.filed
-  if (!started) return yearsBetween(reported[0]!, last)
-  const month = Number(started.slice(5, 7))
-  const own = yearOfDate(started)
-  const first = month <= 3 ? yearLabel(yearStart(own) + 1) : own
+  const first = firstDueYear(filings) ?? reported[0]!
   return yearsBetween(first < reported[0]! ? first : reported[0]!, last)
+}
+
+/** A company that starts between January and March can end its first year the March after. */
+function firstDueYear(filings: Filing[]): string | null {
+  const started = startOf(filings)?.filed
+  if (!started) return null
+  const own = yearOfDate(started)
+  return Number(started.slice(5, 7)) <= 3 ? yearLabel(yearStart(own) + 1) : own
+}
+
+/** The company's first financial year, unless earlier ones are not in the list. */
+export function firstYear(filings: Filing[]): string | null {
+  const reported = reportedYears(filings)[0] ?? null
+  const due = firstDueYear(filings)
+  return reported && due && reported > due ? null : reported
 }
 
 export const checkMissingAccounts: Check = (filings, { rejected }) => {
@@ -64,10 +78,12 @@ export const checkMissingReturns: Check = (filings) => {
   if (!returns.length) return { filings, issues: [] }
 
   const have = new Set(returns.map(({ year }) => year))
-  const listEnds = filings.map(({ filed }) => filed ?? '').sort().at(-1)!
+  const listEnds = latestDate(filings) ?? ''
+  const first = firstYear(filings)
+  const due = (year: string) => annualReturnDue(year, year === first)
   const absent = expectedYears(filings).filter((year) => !have.has(year))
-  const missing = absent.filter((year) => annualReturnDue(year) <= listEnds)
-  const notDue = absent.filter((year) => annualReturnDue(year) > listEnds)
+  const missing = absent.filter((year) => due(year) <= listEnds)
+  const notDue = absent.filter((year) => due(year) > listEnds)
   if (!missing.length) return { filings, issues: [] }
 
   const holders = returns.map((filing) => parseAmount(filing.raw.shareholders)!)

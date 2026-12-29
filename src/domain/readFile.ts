@@ -14,18 +14,31 @@ export type ReadResult =
   | { ok: true; company: string; filings: Filing[]; rejected: Rejected[] }
   | { ok: false; problem: Problem }
 
+/** Forms with one clear meaning. DIR-12 and CHG-1 are left out because each can mean several things. */
 const KINDS: Record<string, Kind> = {
   incorporation: 'incorporation',
   accounts: 'accounts',
-  'annual return': 'annual-return',
-  'share allotment': 'allotment',
-  'loan registered': 'loan',
-  'loan repaid': 'loan-repaid',
-  'director joined': 'director-joined',
-  'director left': 'director-left',
+  financialstatements: 'accounts',
+  aoc4: 'accounts',
+  aoc4xbrl: 'accounts',
+  annualreturn: 'annual-return',
+  mgt7: 'annual-return',
+  mgt7a: 'annual-return',
+  shareallotment: 'allotment',
+  returnofallotment: 'allotment',
+  pas3: 'allotment',
+  loanregistered: 'loan',
+  loanrepaid: 'loan-repaid',
+  satisfactionofcharge: 'loan-repaid',
+  chg4: 'loan-repaid',
+  directorjoined: 'director-joined',
+  directorleft: 'director-left',
 }
 
-const kindOf = (form: string): Kind => KINDS[form.toLowerCase()] ?? 'other'
+const kindOf = (form: string): Kind => {
+  const name = form.toLowerCase().replace(/^form\s+/, '').replace(/[^a-z0-9]/g, '')
+  return Object.hasOwn(KINDS, name) ? KINDS[name]! : 'other'
+}
 
 const isRecord = (value: unknown): value is RawRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -59,6 +72,7 @@ function readRecord(raw: unknown, key: number): Filing | string {
     figures: null,
     suggestion: null,
     doubt: null,
+    dateDoubt: false,
     use: 'used',
     raw,
   }
@@ -81,7 +95,7 @@ function readRecord(raw: unknown, key: number): Filing | string {
     const value = raw[field]
     const amount = parseAmount(value)
     const present =
-      type === 'text' ? textOf(value) !== '' : amount !== null && amount >= 0 && (type === 'amount' || Number.isInteger(amount))
+      type === 'text' ? textOf(value) !== '' : amount !== null && (type === 'amount' || (amount >= 0 && Number.isInteger(amount)))
     if (!present) return `The “${field}” value is missing or not valid.`
   }
   return filing

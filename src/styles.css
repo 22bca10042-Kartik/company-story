@@ -170,7 +170,7 @@ section { padding-block: clamp(36px, 6vw, 64px); }
 .outcome.fixed { background: #dff2ea; color: #0d5c3d; }
 .outcome.assumed { background: #e3e9f7; color: #234183; }
 .outcome.suggested { background: #fff1a8; color: #4a3d00; }
-.outcome.open, .outcome.conflict { background: #fbe4e0; color: #96291c; }
+.outcome.open, .outcome.conflict, .outcome.warning { background: #fbe4e0; color: #96291c; }
 .outcome.unusual { background: #e8ebf2; color: #3a465f; }
 .problem dl { display: grid; grid-template-columns: 1.5fr 1.2fr 1fr; gap: 14px 32px; margin-top: 10px; }
 .problem dt { font-weight: 600; color: var(--muted); }
