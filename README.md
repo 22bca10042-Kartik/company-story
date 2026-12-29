@@ -54,7 +54,7 @@ The checks and the story hold no names, amounts or filing numbers from Tarangini
 - The list cannot show whether a Registrar allowed a company a later 2020-21 meeting. The page says so and does not call those accounts on time.
 - CHG-4 is for a charge settled in full. If its amount does not match the loan, the page shows "Not confirmed" and no balance.
 - DIR-12 and CHG-1 are not read, because each form can mean several things.
-- Not tested on a real phone, in Safari or with a business owner.
+- Opened on a real phone for a visual check only. Not tested in Safari or with a business owner.
 
 ## How it was tested
 
