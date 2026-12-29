@@ -63,3 +63,20 @@ test('a year after an unverified one shows no confirmed growth', async ({ page }
   await expect(detail(page)).toContainText('76% above 2022-23, two years earlier')
   await expect(page.locator('main')).not.toContainText(/26%/)
 })
+
+for (const width of [375, 1366]) {
+  test(`a far larger filed figure is cut short, and no label covers a title, at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const filings = [300, 400, 45000, 600].map((revenue, index) => ({
+      id: `A${index}`, form: 'AOC-4', filed: `${2020 + index}-10-20`, financial_year: `${2019 + index}-${20 + index}`, unit: 'lakhs', revenue, profit: 20,
+    }))
+    await page.getByRole('button', { name: 'Open a file' }).click()
+    await page.locator('#paste').fill(JSON.stringify({ company: 'Big', filings }))
+    await page.getByRole('button', { name: 'Read this text' }).click()
+    await expect(page.locator('#numbers .lead')).toContainText('2021-22 is cut short')
+    await expect(page.locator('.column.cut .bar-revenue')).toHaveCount(1)
+    const title = (await page.locator('.panel-title.lower').boundingBox())!
+    const label = (await page.locator('.bar-profit .value').first().boundingBox())!
+    expect(label.y).toBeGreaterThanOrEqual(title.y + title.height - 3)
+  })
+}
