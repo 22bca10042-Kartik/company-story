@@ -23,7 +23,10 @@ export interface Repayment {
   match: Match
 }
 
-const inOrder = (a: Filing, b: Filing) => (a.filed ?? '9999').localeCompare(b.filed ?? '9999')
+const inOrder = (a: Filing, b: Filing) => {
+  const [first, second] = [a.filed ?? '9999', b.filed ?? '9999']
+  return first < second ? -1 : first > second ? 1 : 0
+}
 
 /** Takes each repayment off the one loan it can belong to. Anything else is left unmatched, never guessed. */
 export function readLoans(filings: Filing[]) {
