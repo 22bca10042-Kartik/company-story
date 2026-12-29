@@ -65,6 +65,13 @@ section { padding-block: clamp(36px, 6vw, 64px); }
   line-height: 1.04; letter-spacing: -0.015em; text-wrap: balance;
 }
 .summary { margin-top: 20px; max-width: 66ch; font-size: 1.1875rem; }
+.turns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 32px; margin-top: 32px; }
+.turns li { padding-top: 10px; border-top: 4px solid var(--blue); }
+.turns .good { border-color: var(--green); }
+.turns .bad { border-color: var(--red); }
+.turns .gap { border-top-style: dashed; border-color: #8794ae; }
+.turns .check { border-color: var(--marker); }
+.turns strong { display: block; white-space: nowrap; font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 32px; margin-top: 36px; padding-top: 22px; border-top: 2px solid var(--ink); }
 .facts dt { color: var(--muted); }
 .facts dd { font-size: 1.5rem; font-weight: 650; line-height: 1.25; }
@@ -83,7 +90,7 @@ section { padding-block: clamp(36px, 6vw, 64px); }
 .switch button { min-height: 38px; padding: 4px 16px; border: 0; border-radius: 7px; background: none; color: var(--ink); }
 .switch [aria-pressed='true'] { background: var(--paper); font-weight: 650; box-shadow: 0 1px 2px rgb(23 34 59 / 0.2); }
 
-.chart { --revenue: 250px; --year: 34px; --gap: 48px; --profit: 130px; position: relative; margin-top: 28px; }
+.chart { --revenue: 250px; --year: 34px; --gap: 70px; --profit: 130px; position: relative; margin-top: 28px; }
 .panel-title { font-weight: 600; }
 .panel-title.lower { position: absolute; top: calc(1.55em + 26px + var(--revenue) + var(--year) + 14px); left: 0; }
 .plot { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
@@ -95,7 +102,7 @@ section { padding-block: clamp(36px, 6vw, 64px); }
 }
 .column[aria-pressed='true'] { background-size: 100% 100%; }
 @media (hover: hover) {
-  .column:not([aria-pressed='true']):hover { background-size: 100% 100%; }
+  .column:not([aria-pressed='true']):hover { background: #f9fafd; }
   .column:hover .year-label { color: var(--ink); text-decoration: underline; text-underline-offset: 0.25em; }
 }
 .column:focus-visible { outline-offset: -3px; }
@@ -111,11 +118,11 @@ section { padding-block: clamp(36px, 6vw, 64px); }
   position: absolute; bottom: calc(100% + 3px); left: 50%; translate: -50% 0; padding: 0 4px; border-radius: 4px;
   font-size: 1rem; font-weight: 600; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.suggested { background: none !important; border: 2px dashed var(--blue); border-bottom: 0; }
-.bar-profit.suggested { border-color: var(--green); }
-.bar-profit.suggested.loss { border: 2px dashed var(--red); border-top: 0; }
+.columns .suggested { background: none;  border: 2px dashed var(--blue); border-bottom: 0; }
+.columns .bar-profit.suggested { border-color: var(--green); }
+.columns .bar-profit.suggested.loss { border: 2px dashed var(--red); border-top: 0; }
 .suggested .value { font-style: italic; }
-.cut .bar-revenue:not(.suggested) { clip-path: none; border-top: 6px double var(--paper); }
+.cut .bar-revenue:not(.suggested)::after { content: ''; position: absolute; inset: 24px -6px auto; height: 9px; background: var(--paper); border-block: 2px solid var(--ink); transform: skewY(-10deg); }
 .loss .value { top: calc(100% + 3px); bottom: auto; color: var(--red-text); }
 .marked .value { background: var(--marker); }
 .year-label { align-self: center; font-size: 0.9375rem; color: var(--muted); white-space: nowrap; }
@@ -179,6 +186,7 @@ section { padding-block: clamp(36px, 6vw, 64px); }
 .problem dl { display: grid; grid-template-columns: 1.5fr 1.2fr 1fr; gap: 14px 32px; margin-top: 10px; }
 .problem dt { font-weight: 600; color: var(--muted); }
 .problem dl > :only-child { grid-column: 1 / -1; }
+.problem-short { margin-top: 6px; max-width: 72ch; }
 details { margin-top: 14px; }
 details dl { margin-bottom: 14px; }
 summary { width: fit-content; padding-block: 6px; color: var(--blue); cursor: pointer; }
@@ -238,8 +246,13 @@ dialog h3 { font-size: 1.0625rem; }
 
 footer { padding-block: 28px 48px; border-top: 1px solid var(--line); color: var(--muted); }
 
+@media (max-width: 1000px) {
+  .turns { grid-template-columns: 1fr 1fr; }
+}
+
 @media (max-width: 760px) {
-  :root { --bar-height: 96px; }
+  :root { --bar-height: 96px; line-height: 1.45; }
+  section { padding-block: 28px; }
   .bar-inner { flex-wrap: wrap; justify-content: space-between; gap: 0; padding-top: 6px; }
   .bar nav { order: 3; flex-basis: 100%; justify-content: space-between; margin: 0 -10px; }
   .bar:not(:has(nav)) { --bar-height: 56px; }
@@ -256,14 +269,23 @@ footer { padding-block: 28px 48px; border-top: 1px solid var(--line); color: var
   .detail dl { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 10px 20px; }
   .detail .wide { grid-column: 1 / -1; }
   .chapter { grid-template-columns: 1fr; padding-left: 26px; border-left: 2px solid var(--line); margin-left: 7px; }
-  .chapter-body { padding: 0 0 32px; border: 0; }
+  .chapter-body { padding: 0 0 20px; border: 0; }
   .chapter-year { position: relative; font-size: 1.0625rem; color: var(--muted); }
   .chapter-body::before { left: -35px; top: -21px; }
   .chapter.gap { border-left: 2px dashed #a5b0c6; }
-  .events li { flex-direction: column; gap: 0; }
-  .problem { grid-template-columns: 1fr; gap: 12px; }
+  .events li { flex-wrap: wrap; gap: 0 16px; padding-block: 6px; }
+  .turns { grid-template-columns: 1fr; gap: 12px; margin-top: 24px; }
+  .turns li { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 0 0 0 12px; border-top: 0; border-left: 4px solid var(--blue); line-height: 1.4; }
+  .turns .gap { border-left-style: dashed; }
+  .turns strong { font-size: 1.0625rem; }
+  .problem { grid-template-columns: 32px 1fr; gap: 12px; padding: 12px 0; }
+  .problem-number { width: 32px; height: 32px; font-size: 1.0625rem; }
+  .problem-head { min-height: 32px; }
+  .problem-head h3 { font-size: 1.125rem; }
+  .problem details { margin-top: 4px; }
   .problem dl { grid-template-columns: 1fr; }
   .tools > * { flex: 1 1 100%; }
+  .tools .plain { flex: 1 1 40%; line-height: 1.25; }
   table, tbody { display: block; }
   thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
   tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }

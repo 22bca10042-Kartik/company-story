@@ -3,13 +3,16 @@ import type { CompanyView } from '../domain'
 import { figuresCsv, readingJson } from '../domain/exports'
 import { asWritten, filedOn, USE_LABEL } from './describeFiling'
 import { download, fileSlug } from './download'
+import { usePhone } from './usePhone'
 
 const PAGE = 25
+const PHONE_PAGE = 8
 
 export function Filings({ view }: { view: CompanyView }) {
   const { filings, story, company, source } = view
   const [query, setQuery] = useState('')
-  const [shown, setShown] = useState(PAGE)
+  const [more, setMore] = useState(0)
+  const shown = (usePhone() ? PHONE_PAGE : PAGE) + more
   const search = useDeferredValue(query.trim().toLowerCase())
 
   const rows = useMemo(
@@ -37,7 +40,7 @@ export function Filings({ view }: { view: CompanyView }) {
           aria-label="Search the filings"
           onChange={(event) => {
             setQuery(event.target.value)
-            setShown(PAGE)
+            setMore(0)
           }}
         />
         <button className="button" type="button" onClick={() => download(`${slug}-filings.json`, source, 'application/json')}>
@@ -86,7 +89,7 @@ export function Filings({ view }: { view: CompanyView }) {
         </table>
       )}
       {found.length > shown && (
-        <button className="button plain" type="button" onClick={() => setShown(shown + PAGE * 4)}>
+        <button className="button plain" type="button" onClick={() => setMore(more + PAGE * 4)}>
           Show more ({(found.length - shown).toLocaleString('en-IN')} left)
         </button>
       )}

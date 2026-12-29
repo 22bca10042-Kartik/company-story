@@ -39,7 +39,7 @@ describe('dates that cannot be right', () => {
   test('when most filings come before the start date, the start date is the doubtful one', () => {
     const { codes, story } = read([start('2023-05-01'), ...three])
     expect(codes).toEqual(['start-date: warning'])
-    expect(story.summary.join(' ')).not.toContain('started on')
+    expect(JSON.stringify([story.summary, story.turns])).not.toMatch(/[Ss]tarted/)
     expect(story.chart.every(({ status }) => status === 'ok')).toBe(true)
   })
 })

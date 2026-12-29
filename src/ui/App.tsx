@@ -78,7 +78,10 @@ export function App() {
       </main>
 
       <footer>
-        <p>Tarangini Packaging and all its figures are made up. This page was built as a take-home project for FileSure.</p>
+        <p>
+          {!(state.status === 'ready' && state.name) && 'Tarangini Packaging and all its figures are made up. '}
+          This page was built as a take-home project for FileSure.
+        </p>
       </footer>
       <OpenFile ref={dialog} onText={openText} onFile={openFile} />
     </>

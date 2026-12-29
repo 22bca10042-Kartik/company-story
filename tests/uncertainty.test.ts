@@ -32,7 +32,7 @@ describe('a suggested unit', () => {
   })
 
   test('leaves no figure based on it anywhere in the story', () => {
-    const words = plain(JSON.stringify([view.story.headline, view.story.summary, view.story.facts.map(({ value, note }) => [value, note]), view.story.chapters.map(({ title }) => title)]))
+    const words = plain(JSON.stringify([view.story.headline, view.story.summary, view.story.turns, view.story.facts.map(({ value, note }) => [value, note]), view.story.chapters.map(({ title }) => title)]))
     expect(words).not.toMatch(/8\.91|\b26%|\b40%/)
   })
 

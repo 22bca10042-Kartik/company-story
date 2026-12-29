@@ -6,7 +6,8 @@ import { formatDate, yearOfDate, yearsBetween, yearStart } from './dates'
 import { formatMoney, parseAmount } from './money'
 import type { Figures, Filing, NumberedIssue, Outcome } from './types'
 import { groupBy } from './group'
-import { countWord, list, listYears, plural, sentenceCase, textOf } from './words'
+import { buildTurns, type Turn } from './turns'
+import { countWord, list, plural, sentenceCase, textOf } from './words'
 
 export type Tone = 'good' | 'bad' | 'gap' | 'check' | 'plain'
 
@@ -58,6 +59,7 @@ export interface Fact {
 export interface Story {
   headline: string
   summary: string[]
+  turns: Turn[]
   facts: Fact[]
   chart: ChartYear[]
   chapters: Chapter[]
@@ -65,6 +67,7 @@ export interface Story {
 }
 
 const MAX_EVENTS = 6
+const MANY_LOSSES = 4
 const MILESTONES = [1_000_000_000, 100_000_000, 10_000_000]
 const LOAN_ISSUES = new Set(['loan-order', 'loan-over', 'loan-unclear', 'unknown-loan'])
 const FIGURE_ISSUES = new Set(['unit-slip', 'huge-jump', 'revised', 'missing-accounts', 'negative-revenue', 'profit-above-revenue', 'future-date', 'early-filing', 'before-start'])
@@ -80,7 +83,7 @@ export function changeText(change: number): string {
   return `${change > 0 ? 'up' : 'down'} ${percent(change)}`
 }
 
-const resultText = (profit: number) =>
+export const resultText = (profit: number) =>
   profit < 0
     ? `a loss of ${formatMoney(-profit)}`
     : profit === 0
@@ -156,7 +159,7 @@ function buildChart({ filings, issues, rejected }: Analysis, years: string[]): C
 
 type ReliableYear = ChartYear & { filed: Figures }
 
-const isOk = (row: ChartYear): row is ReliableYear => row.status === 'ok'
+export const isOk = (row: ChartYear): row is ReliableYear => row.status === 'ok'
 
 /** Compares with the year before, or else with the last year that can be relied on. */
 export function compareRevenue(row: ChartYear, earlier: ChartYear[]): string | null {
@@ -264,30 +267,24 @@ function describeOutcomes(issues: NumberedIssue[]): string {
   return rest ? `We ${ours.join(', ')}, and ${rest}.` : `We ${list(ours)}.`
 }
 
+function describeProfitChange(chart: ChartYear[]): string | null {
+  const known = chart.filter(({ filed }) => filed)
+  const first = known[0]
+  const last = known.at(-1)
+  if (!first || !last || first === last || !isOk(first) || !isOk(last)) return null
+  const from = first.filed.profit
+  const to = last.filed.profit
+  if (from > 0 && to > 0 && from !== to) return `Yearly profit ${to > from ? 'rose' : 'fell'} from ${formatMoney(from)} in ${first.year} to ${formatMoney(to)} in ${last.year}.`
+  return `It went from ${resultText(from)} in ${first.year} to ${resultText(to)} in ${last.year}.`
+}
+
 function buildSummary(filings: Filing[], issues: NumberedIssue[], chart: ChartYear[]): string[] {
   const sentences: string[] = []
-  const start = startOf(filings)
-  if (start) {
-    const directors = foundingDirectors(start)
-    sentences.push(
-      `The company started on ${formatDate(start.filed)}${directors.length ? ` with ${list(directors)} as ${directors.length === 1 ? 'its director' : 'directors'}` : ''}.`,
-    )
-  }
+  const profit = describeProfitChange(chart)
+  if (profit) sentences.push(profit)
   const known = chart.filter(isOk)
-  const losses = known.filter(({ filed }) => filed.profit < 0).map(({ year }) => year)
-  if (known.length > 1) {
-    if (!losses.length) sentences.push('It has not reported a loss in any year we can rely on.')
-    else if (losses.length === known.length) sentences.push('It made a loss in every year we can rely on.')
-    else if (losses.length <= 4) sentences.push(`It made a loss in ${listYears(losses)}, and no loss in the other years we can rely on.`)
-    else sentences.push(`It made a loss in ${losses.length} of the ${known.length} years we can rely on.`)
-  }
-  const missing = chart.filter(({ status }) => status === 'missing').map(({ year }) => year)
-  const verify = chart.filter(({ status }) => status === 'verify').map(({ year }) => year)
-  const gaps = [
-    missing.length && `the accounts for ${listYears(missing)} are not in this list`,
-    verify.length && `the figures for ${listYears(verify)} need verification`,
-  ].filter((part): part is string => Boolean(part))
-  if (gaps.length) sentences.push(`${sentenceCase(gaps.join(', and '))}.`)
+  const losses = known.filter(({ filed }) => filed.profit < 0)
+  if (losses.length > MANY_LOSSES) sentences.push(`It made a loss in ${losses.length} of the ${known.length} years we can rely on.`)
   if (issues.length) {
     sentences.push(`We found ${plural(issues.length, 'problem')} in the filings. ${describeOutcomes(issues)}`)
   } else if (filings.length) sentences.push('We found no problems in the filings.')
@@ -382,6 +379,7 @@ export function buildStory(analysis: Analysis): Story {
   return {
     headline: buildHeadline(chart),
     summary: buildSummary(filings, issues, chart),
+    turns: buildTurns(filings, chart),
     facts: buildFacts(filings, issues, chart),
     chart,
     chapters,

@@ -9,6 +9,16 @@ export function Hero({ view: { company, story, filings, issues } }: { view: Comp
         <>
           <p className="headline">{story.headline}</p>
           <p className="summary">{story.summary.join(' ')} {issues.length > 0 && <a href="#problems">See the problems</a>}</p>
+          {story.turns.length > 1 && (
+            <ol className="turns" aria-label="The main turning points">
+              {story.turns.map(({ year, text, tone }) => (
+                <li key={year} className={tone}>
+                  <strong>{year}</strong>
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ol>
+          )}
           {story.facts.length > 0 && (
             <dl className="facts">
               {story.facts.map(({ label, value, note, issue }) => (
