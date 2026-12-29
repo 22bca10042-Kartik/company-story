@@ -80,3 +80,21 @@ for (const width of [375, 1366]) {
     expect(label.y).toBeGreaterThanOrEqual(title.y + title.height - 3)
   })
 }
+
+for (const width of [320, 375]) {
+  test(`no chart label is cut off at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 })
+    for (const view of ['As filed', 'With suggestion']) {
+      await page.getByRole('button', { name: view, exact: true }).click()
+      const cut = await page.locator('.plot').evaluate((plot) => {
+        const { left, right } = plot.getBoundingClientRect()
+        const labels = [...plot.querySelectorAll('.value, .gap-label, .year-label')]
+        return {
+          scroll: plot.scrollWidth - plot.clientWidth,
+          labels: labels.filter((label) => label.getBoundingClientRect().left < left || label.getBoundingClientRect().right > right).map((label) => label.textContent),
+        }
+      })
+      expect(cut).toEqual({ scroll: 0, labels: [] })
+    }
+  })
+}

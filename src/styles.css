@@ -259,6 +259,7 @@ footer { padding-block: 28px 48px; border-top: 1px solid var(--line); color: var
   .facts { grid-template-columns: 1fr 1fr; gap: 20px; }
   .facts dd { font-size: 1.25rem; }
   .chart { --revenue: 200px; --profit: 110px; }
+  .columns { padding-inline: 5px; }
   .bar-revenue, .bar-profit { width: 70%; }
   .missing .revenue-zone, .missing .profit-zone { background-size: 70% 100%; }
   .value { padding: 0 2px; font-size: 0.875rem; }
