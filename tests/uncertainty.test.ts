@@ -106,3 +106,18 @@ test('the source text is kept exactly', () => {
   const result = tellStory(text)
   expect(result.ok && result.view.source).toBe(text)
 })
+
+describe('the first year that can be relied on', () => {
+  const titles = (filings: object[]) => open(filings).story.chapters.map(({ title }) => plain(title))
+  test('is not called the first accounts when earlier ones need verification', () => {
+    expect(titles([accounts('2015-16', 3), accounts('2016-17', 4), accounts('2017-18', 500), accounts('2018-19', 600), accounts('2019-20', 700)])).toEqual([
+      'Revenue needs verification', 'Revenue needs verification', 'Revenue of ₹5 crore', 'Revenue grew 20%', 'Revenue grew 17%',
+    ])
+  })
+  test('is not called the first accounts when earlier ones could not be read', () => {
+    expect(titles([accounts('2019-20', 'about forty'), accounts('2020-21', 50)]).at(-1)).toBe('Revenue of ₹50 lakh')
+  })
+  test('is still called the first accounts when there are none before it', () => {
+    expect(titles([accounts('2019-20', 40), accounts('2020-21', 50)])[0]).toBe('First accounts in this list')
+  })
+})

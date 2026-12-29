@@ -193,7 +193,13 @@ function describeDoubt({ filed, suggested }: ChartYear): string {
     : `${said} We do not use these figures to describe growth.`
 }
 
-function describeYear(row: ChartYear, earlier: ChartYear[], partYear: string | null): Pick<Chapter, 'title' | 'tone' | 'body'> {
+/** The earliest year with accounts in the list, even if they are doubtful or could not be read. */
+function firstAccountsYear({ filings, rejected }: Analysis): string | null {
+  const years = [...filings, ...rejected].filter(({ kind }) => kind === 'accounts').map(({ year }) => year)
+  return years.includes(null) ? null : (years.sort()[0] ?? null)
+}
+
+function describeYear(row: ChartYear, earlier: ChartYear[], partYear: string | null, firstAccounts: string | null): Pick<Chapter, 'title' | 'tone' | 'body'> {
   if (row.status === 'missing') return { title: 'No accounts in this list', tone: 'gap', body: 'We do not know the revenue or profit for this year.' }
   if (row.status === 'unreadable') return { title: 'Accounts could not be read', tone: 'gap', body: 'The record is damaged, so we do not know the revenue or profit.' }
   if (!isOk(row)) return { title: 'Revenue needs verification', tone: 'check', body: describeDoubt(row) }
@@ -222,7 +228,9 @@ function describeYear(row: ChartYear, earlier: ChartYear[], partYear: string | n
   if (last && last.filed.profit < 0 && profit > 0) return { title: known.some(({ filed }) => filed.profit > 0) ? 'Back in profit' : 'In profit', tone: 'good', body }
 
   const { change } = row
-  if (change === null) return { title: last ? `Revenue of ${formatMoney(revenue)}` : 'First accounts in this list', tone: 'plain', body }
+  if (change === null) {
+    return { title: row.year === firstAccounts ? 'First accounts in this list' : `Revenue of ${formatMoney(revenue)}`, tone: 'plain', body }
+  }
   if (change >= 1) return { title: 'Revenue more than doubled', tone: 'good', body }
   const best = Math.max(0, ...known.map(({ filed }) => filed.revenue))
   const milestone = complete ? MILESTONES.find((size) => revenue >= size && best < size) : undefined
@@ -357,6 +365,7 @@ export function buildStory(analysis: Analysis): Story {
   const started = startOf(filings)?.filed
   const partYear = started && !started.endsWith('-04-01') ? yearOfDate(started) : null
 
+  const firstAccounts = firstAccountsYear(analysis)
   const chapterYears = [...new Set([...chartYears, ...eventsByYear.keys()])].sort()
   const chapters = chapterYears.map((year): Chapter => {
     const index = chart.findIndex((row) => row.year === year)
@@ -365,7 +374,7 @@ export function buildStory(analysis: Analysis): Story {
       .map(toEvent)
     const summary =
       index >= 0
-        ? describeYear(chart[index]!, chart.slice(0, index), partYear)
+        ? describeYear(chart[index]!, chart.slice(0, index), partYear, firstAccounts)
         : { title: 'Other filings', tone: 'plain' as const, body: 'There are no accounts for this year in the list.' }
     return {
       year,
