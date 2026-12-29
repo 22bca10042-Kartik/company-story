@@ -92,7 +92,7 @@ section { padding-block: clamp(36px, 6vw, 64px); }
 
 .chart { --revenue: 250px; --year: 34px; --gap: 70px; --profit: 130px; position: relative; margin-top: 28px; }
 .panel-title { font-weight: 600; }
-.panel-title.lower { position: absolute; top: calc(1.55em + 26px + var(--revenue) + var(--year) + 14px); left: 0; }
+.panel-title.lower { position: absolute; top: calc(1.55em + 26px + var(--revenue) + var(--year) + 14px); left: 0; z-index: 1; pointer-events: none; }
 .plot { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .columns { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); padding-bottom: 26px; }
 .dense .columns { grid-template-columns: repeat(var(--count), minmax(30px, 1fr)); }

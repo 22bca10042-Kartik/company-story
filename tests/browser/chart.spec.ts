@@ -98,3 +98,25 @@ for (const width of [320, 375]) {
     }
   })
 }
+
+for (const width of [320, 375, 768, 1366]) {
+  test(`choosing the first year leaves the profit title uncovered at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await column(page, '2016-17').click()
+    await expect(column(page, '2016-17')).toHaveAttribute('aria-pressed', 'true')
+    const covered = await page.locator('.panel-title.lower').evaluate((title: HTMLElement) => {
+      title.scrollIntoView({ block: 'center' })
+      title.style.pointerEvents = 'auto'
+      const { left, top, width, height } = title.getBoundingClientRect()
+      const points = [0.02, 0.1, 0.25, 0.5, 0.75, 0.98]
+      const hidden = points.filter((share) => document.elementFromPoint(left + width * share, top + height / 2) !== title)
+      title.style.pointerEvents = ''
+      return hidden
+    })
+    expect(covered).toEqual([])
+    const title = (await page.locator('.panel-title.lower').boundingBox())!
+    await column(page, '2024-25').click()
+    await page.mouse.click(title.x + 8, title.y + title.height / 2)
+    await expect(detail(page).getByRole('heading')).toHaveText('2016-17')
+  })
+}
