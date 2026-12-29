@@ -115,3 +115,33 @@ test('the new checks find nothing extra in Tarangini’s filings', () => {
   expect(view.issues).toHaveLength(9)
   expect(view.story.facts[2]).toMatchObject({ label: 'Directors on record', note: 'Filings up to 30 Oct 2025' })
 })
+
+describe('Covid extensions of the yearly meeting', () => {
+  const action = (year: string, filed: string, before = true) =>
+    plain(read([...(before ? [accounts('2018-19', 100)] : []), accounts(year, 110, { filed })]).issues.find(({ code }) => code === 'late-accounts')!.action)
+  const approval = 'This list does not show whether that covered this company, so we do not say the accounts were on time.'
+
+  test('2020-21 needed the Registrar’s approval, which this list does not show', () => {
+    const text = action('2020-21', '2021-12-20')
+    expect(text).toContain('Registrars could allow up to two more months for the 2020-21 yearly meeting')
+    expect(text).toContain(approval)
+    expect(text).not.toContain('may have been on time')
+  })
+  test('2020-21 accounts are still reported, before and after the extended date', () => {
+    for (const filed of ['2021-12-20', '2022-03-01']) {
+      const { issues } = read([accounts('2019-20', 100), accounts('2020-21', 110, { filed })])
+      expect(issues.map(({ code, outcome }) => `${code}: ${outcome}`)).toEqual(['late-accounts: open'])
+      expect(issues[0]!.action).toContain(approval)
+    }
+  })
+  test('neither extension is offered for a company’s first accounts', () => {
+    for (const [year, filed] of [['2019-20', '2021-03-01'], ['2020-21', '2022-03-01']] as const) expect(action(year, filed, false)).toBe('We used the figures as filed.')
+  })
+  test('2019-20 accounts filed after the extended date are not called possibly on time', () => {
+    expect(action('2019-20', '2021-01-12')).toContain('may have been on time')
+    expect(action('2019-20', '2021-03-01')).not.toContain('may have been on time')
+  })
+  test('other years get no extension text', () => {
+    expect(action('2021-22', '2022-12-20')).toBe('We used the figures as filed.')
+  })
+})

@@ -4,7 +4,17 @@ import { list, listYears, plural, sentenceCase } from '../words'
 import { firstYear } from './gaps'
 import { readSequence } from './sequence'
 
-const EXTENDED_YEAR = '2019-20'
+/** Covid extensions of the yearly meeting. Neither covered a company's first meeting. */
+function extensionNote(year: string, filed: string): string {
+  if (year === '2019-20') {
+    const note = ' For 2019-20, Covid rules gave companies until 31 December 2020 to hold the yearly meeting, and accounts are due 30 days after it.'
+    return filed <= '2021-01-30' ? `${note} So these may have been on time.` : note
+  }
+  if (year === '2020-21') {
+    return ' Because of Covid, Registrars could allow up to two more months for the 2020-21 yearly meeting. This list does not show whether that covered this company, so we do not say the accounts were on time.'
+  }
+  return ''
+}
 
 export const checkTiming: Check = (filings) => {
   const issues: Issue[] = []
@@ -24,12 +34,12 @@ export const checkTiming: Check = (filings) => {
   if (late.length) {
     const one = late.length === 1
     const strange = late.filter(({ key }) => outOfOrderKeys.has(key))
-    const extended = late.some(({ year }) => year === EXTENDED_YEAR && year !== first)
+    const extensions = late.filter(({ year }) => year !== first).map(({ year, filed }) => extensionNote(year!, filed!)).join('')
     issues.push({
       code: 'late-accounts',
       title: one ? `The ${late[0]!.year} accounts came after the usual date` : `Accounts came after the usual date for ${plural(late.length, 'year')}`,
       found: `Accounts are normally due by 30 October${late.some(({ year }) => year === first) ? ', or 30 January for a company’s first accounts' : ''}. ${list(late.map(({ id, filed }) => `${id} was filed on ${formatDate(filed!)}`), 4)}.${strange.length ? ` ${list(strange.map(({ id }) => id))} also ${strange.length === 1 ? 'has a lower number than filings' : 'have lower numbers than filings'} dated earlier.` : ''}`,
-      action: `We used the figures as filed.${extended ? ' For 2019-20, Covid rules gave companies until 31 December 2020 to hold the yearly meeting, and accounts are due 30 days after it. So these may have been on time.' : ''}`,
+      action: `We used the figures as filed.${extensions}`,
       confirm: `Check the date of the yearly shareholders’ meeting for ${listYears(late.map(({ year }) => year!))}.`,
       outcome: 'open',
       weight: 30,
