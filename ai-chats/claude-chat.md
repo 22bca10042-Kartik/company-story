@@ -2254,7 +2254,7 @@ The log has everything needed: 190 tool calls and all your messages. Before writ
 
 ## Claude · 29 Dec 2026, 14:59
 
-**The full chat is ready to review: [ai-chats/claude-code-full.md](ai-chats/claude-chat.md).** Nothing was committed or pushed, and `claude-chat.md` is unchanged. A script copied the text straight from the saved log. I then checked all 652 copied records, and each one is there in its original wording and order.
+**The full chat is ready to review: [ai-chats/claude-chat.md](ai-chats/claude-chat.md).** Nothing was committed or pushed, and `claude-chat.md` is unchanged. A script copied the text straight from the saved log. I then checked all 652 copied records, and each one is there in its original wording and order.
 
 ## What it contains
 It runs from your first message to your request for this file, with India times.
