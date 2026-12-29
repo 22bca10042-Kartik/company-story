@@ -9,6 +9,9 @@ export function textOf(value: unknown): string {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text
 }
 
+/** A form's name without "Form", capitals, spaces or dashes, so "Form CHG-4" and "chg 4" are the same. */
+export const formName = (form: string) => form.toLowerCase().replace(/^form\s+/, '').replace(/[^a-z0-9]/g, '')
+
 const SMALL = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 
 export const countWord = (n: number) => SMALL[n] ?? n.toLocaleString('en-IN')

@@ -59,3 +59,26 @@ test('Tarangini’s loan is neither called open nor repaid', () => {
   expect(found).toContain('the date may have been typed wrong')
   expect(found).not.toContain('probably')
 })
+
+describe('CHG-4 reports a charge settled in full', () => {
+  const closed = (id: string, filed: string, lakhs: number, form = 'CHG-4') => ({ ...repaid(id, filed, lakhs), form })
+  test.each(['CHG-4', 'Form CHG-4', 'Satisfaction of charge'])('%s for less than the loan does not leave an open balance', (form) => {
+    const result = read([loan('L1', '2020-01-01', 10), closed('L2', '2021-01-01', 4, form)])
+    expect(result).toMatchObject({ ...notConfirmed, codes: ['charge-amount: open'] })
+    expect(JSON.stringify(result.story)).not.toContain('₹6\u00a0lakh')
+  })
+  test('a higher amount does not close the loan or claim too much was repaid', () => {
+    expect(read([loan('L1', '2020-01-01', 10), closed('L2', '2021-01-01', 12)])).toMatchObject({ ...notConfirmed, codes: ['charge-amount: open'] })
+  })
+  test('the full loan amount after a part repayment is not confirmed', () => {
+    expect(read([loan('L1', '2020-01-01', 10), repaid('L2', '2021-01-01', 4), closed('L3', '2022-01-01', 10)])).toMatchObject({ ...notConfirmed, codes: ['charge-amount: open'] })
+  })
+  test('closes the loan when the amounts agree', () => {
+    expect(read([loan('L1', '2020-01-01', 10), closed('L2', '2021-01-01', 10)])).toMatchObject({ value: 'None', codes: [] })
+    expect(read([loan('L1', '2020-01-01', 10), repaid('L2', '2021-01-01', 4), closed('L3', '2022-01-01', 6)])).toMatchObject({ value: 'None', codes: [] })
+  })
+  test('is described as a settled charge in the story', () => {
+    const { story } = read([loan('L1', '2020-01-01', 10), closed('L2', '2021-01-01', 4)])
+    expect(plain(story.chapters.at(-1)!.events[0]!.text)).toBe('Reported a loan charge from Canara Bank as settled in full. The form gives ₹4 lakh.')
+  })
+})

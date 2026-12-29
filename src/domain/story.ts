@@ -1,7 +1,7 @@
 import type { Analysis } from './analyse'
 import { accountsOf, active, isReliable, latestDate, startOf } from './checks/select'
 import { foundingDirectors, readBoard } from './checks/directors'
-import { lenderOf, loanAmount, readLoans, type Loan } from './checks/loans'
+import { lenderOf, loanAmount, readLoans, settlesCharge, type Loan } from './checks/loans'
 import { formatDate, yearOfDate, yearsBetween, yearStart } from './dates'
 import { formatMoney, parseAmount } from './money'
 import type { Figures, Filing, NumberedIssue, Outcome } from './types'
@@ -69,7 +69,7 @@ export interface Story {
 const MAX_EVENTS = 6
 const MANY_LOSSES = 4
 const MILESTONES = [1_000_000_000, 100_000_000, 10_000_000]
-const LOAN_ISSUES = new Set(['loan-order', 'loan-over', 'loan-unclear', 'unknown-loan'])
+const LOAN_ISSUES = new Set(['loan-order', 'loan-over', 'loan-unclear', 'charge-amount', 'unknown-loan'])
 const FIGURE_ISSUES = new Set(['unit-slip', 'huge-jump', 'revised', 'missing-accounts', 'negative-revenue', 'profit-above-revenue', 'future-date', 'early-filing', 'before-start'])
 
 const percent = (ratio: number) => `${Math.abs(Math.round(ratio * 100)).toLocaleString('en-IN')}%`
@@ -109,7 +109,9 @@ export function eventText(filing: Filing): string {
     case 'loan':
       return `Took a loan of ${money('amount_inr')} from ${lenderOf(filing)}.`
     case 'loan-repaid':
-      return `Repaid ${money('amount_inr')} to ${lenderOf(filing)}.`
+      return settlesCharge(filing)
+        ? `Reported a loan charge from ${lenderOf(filing)} as settled in full. The form gives ${money('amount_inr')}.`
+        : `Repaid ${money('amount_inr')} to ${lenderOf(filing)}.`
     case 'director-joined':
       return `${textOf(raw.name)} joined as a director.`
     case 'director-left':

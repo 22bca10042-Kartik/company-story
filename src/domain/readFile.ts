@@ -1,6 +1,6 @@
 import { parseDate, parseYear } from './dates'
 import { parseAmount, parseUnit, toRupees } from './money'
-import { textOf } from './words'
+import { formName, textOf } from './words'
 import type { Filing, Kind, RawRecord, Rejected } from './types'
 
 export const MAX_BYTES = 5_000_000
@@ -36,7 +36,7 @@ const KINDS: Record<string, Kind> = {
 }
 
 const kindOf = (form: string): Kind => {
-  const name = form.toLowerCase().replace(/^form\s+/, '').replace(/[^a-z0-9]/g, '')
+  const name = formName(form)
   return Object.hasOwn(KINDS, name) ? KINDS[name]! : 'other'
 }
 

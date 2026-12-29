@@ -2,20 +2,25 @@ import { formatDate } from '../dates'
 import { formatMoney, parseAmount } from '../money'
 import type { Check, Filing, Issue, Kind } from '../types'
 import { groupBy } from '../group'
-import { textOf } from '../words'
+import { formName, textOf } from '../words'
 import { active } from './select'
 import { readSequence } from './sequence'
 
 export const loanAmount = (filing: Filing) => parseAmount(filing.raw.amount_inr) ?? 0
 export const lenderOf = (filing: Filing) => textOf(filing.raw.lender) || 'an unnamed lender'
 
+const FULL_SETTLEMENT = new Set(['chg4', 'satisfactionofcharge'])
+
+/** CHG-4 reports a charge paid or satisfied in full (Companies Act 2013, section 82), so it is never a part payment. */
+export const settlesCharge = ({ form }: Filing) => FULL_SETTLEMENT.has(formName(form))
+
 export interface Loan {
   filing: Filing
   left: number
 }
 
-/** 'over' repays more than is left, 'early' comes before the loan, 'unclear' fits several loans, 'flagged' has an amount already in doubt. */
-type Match = 'ok' | 'over' | 'early' | 'unclear' | 'unknown' | 'flagged'
+/** 'over' repays more than is left, 'early' comes before the loan, 'unclear' fits several loans, 'charge' settles in full for another amount, 'flagged' has an amount already in doubt. */
+type Match = 'ok' | 'over' | 'early' | 'unclear' | 'charge' | 'unknown' | 'flagged'
 
 export interface Repayment {
   repaid: Filing
@@ -41,15 +46,16 @@ export function readLoans(filings: Filing[]) {
     const all = byLender.get(lenderOf(repaid).toLowerCase()) ?? []
     const earlier = all.filter(({ filing }) => !repaid.filed || !filing.filed || filing.filed <= repaid.filed)
     const fits = earlier.filter(({ left }) => left > 0 && left >= amount)
-    const target = fits.find(({ left }) => left === amount) ?? (fits.length === 1 ? fits[0]! : null)
+    const target = fits.find(({ left }) => left === amount) ?? (fits.length === 1 && !settlesCharge(repaid) ? fits[0]! : null)
     if (target) {
       target.left -= amount
       return { repaid, loan: target.filing, match: 'ok' }
     }
-    if (fits.length) return { repaid, loan: null, match: 'unclear' }
+    if (fits.length > 1) return { repaid, loan: null, match: 'unclear' }
     const later = all.filter((loan) => !earlier.includes(loan))
     const same = later.find(({ filing }) => loanAmount(filing) === amount)
     if (same ?? (!earlier.length && later[0])) return { repaid, loan: (same ?? later[0]!).filing, match: 'early' }
+    if (earlier.length && settlesCharge(repaid)) return { repaid, loan: (fits[0] ?? earlier.at(-1)!).filing, match: 'charge' }
     return earlier.length ? { repaid, loan: earlier.at(-1)!.filing, match: 'over' } : { repaid, loan: null, match: 'unknown' }
   }
   return { loans, repayments: ofKind('loan-repaid').map(settle) }
@@ -90,6 +96,20 @@ export const checkLoans: Check = (filings) => {
         weight: 75,
         years: [],
         filings: [repaid.key],
+      })
+      continue
+    }
+    if (match === 'charge') {
+      issues.push({
+        code: 'charge-amount',
+        title: 'A loan charge was settled for a different amount',
+        found: `${repaid.id} (${repaid.form}) reports a charge from ${lenderOf(repaid)} as settled in full, and gives ${amount}. ${loan.id} registered ${formatMoney(loanAmount(loan))}. Together with any earlier repayments, the amounts do not match.`,
+        action: `${NO_BALANCE} This form is for a charge settled in full, so we do not treat the difference as still owed.`,
+        confirm: `Ask ${lenderOf(repaid)} for a letter that says whether the whole loan is closed.`,
+        outcome: 'open',
+        weight: 82,
+        years: [],
+        filings: [loan.key, repaid.key],
       })
       continue
     }
