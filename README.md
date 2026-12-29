@@ -11,7 +11,7 @@ A page that turns one made-up company's filings into a story a business owner ca
 | # | Problem | What the page does |
 |---|---|---|
 | 1 | 2023-24 accounts (S1239) say ₹8.91 **lakh**, between years of ₹6.38 crore and ₹11.25 crore | Keeps the filed figure, shows ₹8.91 crore beside it as a suggestion, and marks the year "Needs verification". No growth figure uses it |
-| 2 | No accounts for 2020-21 in the list | Leaves the year blank, with no estimate and no growth figure across the gap |
+| 2 | No accounts for 2020-21 in the list | Leaves the year blank, with no estimate. 2021-22 has no yearly growth figure. It is compared with 2019-20, and the page says that is two years earlier |
 | 3 | Loan repaid (S1190, June 2019) before it was registered (S1102, January 2020) | Shows the loan as "Not confirmed", with no balance. The filing number suggests the date may have been typed wrong |
 | 4 | Two sets of accounts for 2021-22 (S1166, S1171) | Uses S1171, which is marked "Revised", and shows what the first version said |
 | 5 | Five annual returns not in the list | Says so. 2024-25 is not counted, because it was not due when the list ends |
@@ -34,11 +34,11 @@ filings.json → readFile → checks → story → page
 | `src/domain/exports.ts` | Writes the checklist and the CSV and JSON downloads |
 | `src/ui/` | React components. They show the story and make no decisions about the data |
 
-The checks and the story hold no names, numbers or years from Tarangini's file. Only the page's title, links and footer mention it. Other companies' files open if they use the same layout; forms the page does not know are listed as "not understood". To add a check, write one function and add it to the list in `src/domain/checks/index.ts`.
+The checks and the story hold no names, amounts or filing numbers from Tarangini's file. The only financial years written into them are 2019-20 and 2020-21, for the Covid extensions of the yearly meeting. The company's name appears only in the page's title, links and footer, and in the cut-off sample file. Other companies' files open if they use the same layout; forms the page does not know are listed as "not understood". To add a check, write one function and add it to the list in `src/domain/checks/index.ts`.
 
 ## Decisions
 
-- **Never replace a filed figure.** Another unit is suggested only if the years before and after both disagree with the filed one and another unit fits. On the chart, the filed bar is solid and the suggestion is a dashed outline.
+- **Never replace a filed figure.** Another unit is suggested only if the years before and after both disagree with the filed one and another unit fits. On the chart, filed bars are solid. "With suggestion" adds the suggestion as a dashed outline.
 - **Build nothing on a doubtful figure.** A year that needs verification is left out of growth, milestones and the headline.
 - **Say how sure we are.** Labels separate what is settled, suggested, contradictory, probably a mistake, merely unusual, and unanswered.
 - **"Not in this list", not "missing".** The page cannot see the official record, so it does not say a form was never filed.
@@ -50,7 +50,9 @@ The checks and the story hold no names, numbers or years from Tarangini's file. 
 
 - Two wrong units in a row get no suggestion. The page marks the sudden change instead.
 - The limits for "too large a jump" (10 and 30 times) are judgements, not rules.
-- Due dates use the usual last dates, with longer for a new company's first year, not each company's real meeting date.
+- Due dates use the usual last dates, with longer for a new company's first year, not each company's real meeting date. One Person Companies have different dates, which the page does not handle.
+- The list cannot show whether a Registrar allowed a company a later 2020-21 meeting. The page says so and does not call those accounts on time.
+- CHG-4 is for a charge settled in full. If its amount does not match the loan, the page shows "Not confirmed" and no balance.
 - DIR-12 and CHG-1 are not read, because each form can mean several things.
 - Not tested on a real phone, in Safari or with a business owner.
 
