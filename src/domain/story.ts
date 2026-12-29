@@ -1,7 +1,7 @@
 import type { Analysis } from './analyse'
 import { accountsOf, active, isReliable } from './checks/select'
 import { foundingDirectors, readBoard } from './checks/directors'
-import { lenderOf, loanAmount, matchLoans } from './checks/loans'
+import { lenderOf, loanAmount, readLoans, type Loan } from './checks/loans'
 import { formatDate, yearOfDate, yearsBetween, yearStart } from './dates'
 import { formatMoney, parseAmount } from './money'
 import type { Figures, Filing, NumberedIssue, Outcome } from './types'
@@ -66,6 +66,7 @@ export interface Story {
 
 const MAX_EVENTS = 6
 const MILESTONES = [1_000_000_000, 100_000_000, 10_000_000]
+const LOAN_ISSUES = new Set(['loan-order', 'loan-over', 'loan-unclear', 'unknown-loan'])
 const FIGURE_ISSUES = new Set(['unit-slip', 'huge-jump', 'revised', 'missing-accounts'])
 
 const percent = (ratio: number) => `${Math.abs(Math.round(ratio * 100)).toLocaleString('en-IN')}%`
@@ -104,7 +105,7 @@ export function eventText(filing: Filing): string {
     case 'loan':
       return `Took a loan of ${money('amount_inr')} from ${lenderOf(filing)}.`
     case 'loan-repaid':
-      return `Repaid a loan of ${money('amount_inr')} to ${lenderOf(filing)}.`
+      return `Repaid ${money('amount_inr')} to ${lenderOf(filing)}.`
     case 'director-joined':
       return `${textOf(raw.name)} joined as a director.`
     case 'director-left':
@@ -292,6 +293,22 @@ function buildSummary(filings: Filing[], issues: NumberedIssue[], chart: ChartYe
   return sentences
 }
 
+function describeLoans(filings: Filing[], issues: NumberedIssue[]): Fact | null {
+  const { loans, repayments } = readLoans(filings)
+  if (!loans.length && !repayments.length) return null
+  if (repayments.some(({ match }) => match !== 'ok')) {
+    const issue = issues.find(({ code }) => LOAN_ISSUES.has(code)) ?? null
+    return { label: 'Loan status', value: 'Not confirmed', note: 'The repayment records do not agree, so we cannot work out a balance', issue }
+  }
+  const total = (items: Loan[], amount: (loan: Loan) => number) => items.reduce((sum, loan) => sum + amount(loan), 0)
+  const open = loans.filter(({ left }) => left > 0)
+  if (!open.length) return { label: 'Loans open', value: 'None', note: 'All loans in this list are marked as repaid', issue: null }
+  const left = total(open, (loan) => loan.left)
+  const taken = total(open, ({ filing }) => loanAmount(filing))
+  const note = left < taken ? `${formatMoney(taken - left)} of ${formatMoney(taken)} marked as repaid` : `${sentenceCase(plural(open.length, 'loan'))} not marked as repaid`
+  return { label: 'Loans open', value: formatMoney(left), note, issue: null }
+}
+
 function buildFacts(filings: Filing[], issues: NumberedIssue[], chart: ChartYear[]): Fact[] {
   const facts: Fact[] = []
   const at = chart.findLastIndex(({ filed }) => filed)
@@ -313,19 +330,8 @@ function buildFacts(filings: Filing[], issues: NumberedIssue[], chart: ChartYear
     facts.push({ label: 'Directors now', value: list(board, 3), note: 'Going by the filings on record', issue: null })
   }
 
-  const { loans, repayments } = matchLoans(filings)
-  const repaid = new Map(repayments.filter(({ loan }) => loan).map((pair) => [pair.loan!.key, pair.repaid]))
-  const open = loans
-    .map((loan) => loanAmount(loan) - (repaid.has(loan.key) ? loanAmount(repaid.get(loan.key)!) : 0))
-    .filter((left) => left > 0)
-  if (loans.length) {
-    const doubt = issues.find(({ code }) => code === 'loan-order') ?? null
-    facts.push(
-      open.length
-        ? { label: 'Loans open', value: formatMoney(open.reduce((sum, left) => sum + left, 0)), note: `${sentenceCase(plural(open.length, 'loan'))} not marked as repaid`, issue: null }
-        : { label: 'Loans open', value: 'None', note: doubt ? `${formatMoney(loanAmount(loans[0]!))} repaid, date unclear` : 'All registered loans repaid', issue: doubt },
-    )
-  }
+  const loanFact = describeLoans(filings, issues)
+  if (loanFact) facts.push(loanFact)
   return facts
 }
 

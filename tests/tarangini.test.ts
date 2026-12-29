@@ -15,7 +15,7 @@ test('finds every problem in the file, most serious first', () => {
   expect(issues.map(({ code, outcome }) => `${code}: ${outcome}`)).toEqual([
     'unit-slip: suggested',
     'missing-accounts: open',
-    'loan-order: open',
+    'loan-order: conflict',
     'revised: fixed',
     'missing-returns: open',
     'mixed-units: fixed',
@@ -81,7 +81,7 @@ test('tells the story', () => {
     'Revenue needs verification',
     'Revenue of ₹11.25 crore',
   ])
-  expect(story.facts.map(({ value }) => plain(value))).toEqual(['₹11.25 crore', '₹1.02 crore', 'Meera Joshi and Farah Khan', 'None'])
+  expect(story.facts.map(({ value }) => plain(value))).toEqual(['₹11.25 crore', '₹1.02 crore', 'Meera Joshi and Farah Khan', 'Not confirmed'])
 })
 
 test('says the first year was a part year', () => {

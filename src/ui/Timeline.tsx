@@ -20,7 +20,7 @@ const Events = ({ events }: { events: StoryEvent[] }) => (
 export function Timeline({ story, issues }: { story: Story; issues: NumberedIssue[] }) {
   const [shown, setShown] = useState(PAGE)
   const { chapters, unplaced } = story
-  const loanIssue = issues.find(({ code }) => code === 'loan-order')
+  const doubts = issues.filter(({ filings }) => unplaced.some(({ key }) => filings.includes(key))).slice(0, 4)
   return (
     <section id="years" aria-labelledby="years-title">
       <h2 id="years-title">Year by year</h2>
@@ -56,11 +56,11 @@ export function Timeline({ story, issues }: { story: Story; issues: NumberedIssu
         <div className="unplaced">
           <h3>Date not certain</h3>
           <Events events={unplaced.slice(0, PAGE).map((event) => ({ ...event, date: null }))} />
-          {loanIssue && (
-            <p className="chapter-issue">
-              <IssueMark issue={loanIssue} /> <a href={`#problem-${loanIssue.number}`}>{loanIssue.title}</a>
+          {doubts.map((issue) => (
+            <p key={issue.number} className="chapter-issue">
+              <IssueMark issue={issue} /> <a href={`#problem-${issue.number}`}>{issue.title}</a>
             </p>
-          )}
+          ))}
         </div>
       )}
     </section>

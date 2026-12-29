@@ -7,7 +7,7 @@ const EXTENDED_YEAR = '2019-20'
 
 export const checkTiming: Check = (filings) => {
   const issues: Issue[] = []
-  const { outOfOrder } = readSequence(filings)
+  const { outOfOrder } = readSequence(filings.filter(({ use }) => use !== 'doubtful'))
   const outOfOrderKeys = new Set(outOfOrder.map(({ key }) => key))
   const firstForYear = new Map(
     filings
@@ -37,7 +37,7 @@ export const checkTiming: Check = (filings) => {
   }
 
   const explained = new Set(late.map(({ key }) => key))
-  const unexplained = outOfOrder.filter(({ key, use }) => !explained.has(key) && use !== 'doubtful')
+  const unexplained = outOfOrder.filter(({ key }) => !explained.has(key))
   if (unexplained.length) {
     issues.push({
       code: 'out-of-order',
