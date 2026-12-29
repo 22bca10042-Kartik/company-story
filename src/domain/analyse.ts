@@ -5,6 +5,7 @@ import { list, plural, sentenceCase } from './words'
 export interface Analysis {
   filings: Filing[]
   issues: NumberedIssue[]
+  rejected: Rejected[]
 }
 
 const unreadable = (rejected: Rejected[]): Issue[] =>
@@ -24,16 +25,17 @@ const unreadable = (rejected: Rejected[]): Issue[] =>
         },
       ]
 
-export function analyse(filings: Filing[], rejected: Rejected[] = []): Analysis {
+export function analyse(filings: Filing[], rejected: Rejected[], today: string): Analysis {
   let current = filings
   const issues = unreadable(rejected)
   for (const check of CHECKS) {
-    const result = check(current)
+    const result = check(current, { today, rejected })
     current = result.filings
     issues.push(...result.issues)
   }
   return {
     filings: current,
+    rejected,
     issues: issues
       .sort((a, b) => b.weight - a.weight)
       .map((issue, index) => ({ ...issue, number: index + 1 })),

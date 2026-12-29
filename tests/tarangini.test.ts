@@ -13,7 +13,7 @@ const issue = (code: string) => issues.find((item) => item.code === code)!
 
 test('finds every problem in the file, most serious first', () => {
   expect(issues.map(({ code, outcome }) => `${code}: ${outcome}`)).toEqual([
-    'unit-slip: assumed',
+    'unit-slip: suggested',
     'missing-accounts: open',
     'loan-order: open',
     'revised: fixed',
@@ -25,8 +25,8 @@ test('finds every problem in the file, most serious first', () => {
   ])
 })
 
-test('settles revenue and profit in rupees', () => {
-  expect(story.chart.map(({ settled }) => settled && [settled.revenue, settled.profit])).toEqual([
+test('reads revenue and profit in rupees, as filed', () => {
+  expect(story.chart.map(({ filed }) => filed && [filed.revenue, filed.profit])).toEqual([
     [1_840_000, -310_000],
     [9_640_000, 410_000],
     [21_470_000, 1_820_000],
@@ -34,14 +34,14 @@ test('settles revenue and profit in rupees', () => {
     null,
     [41_290_000, 2_980_000],
     [63_800_000, 5_400_000],
-    [89_100_000, 7_700_000],
+    [891_000, 77_000],
     [112_460_000, 10_230_000],
   ])
 })
 
-test('keeps the figures as filed for comparison', () => {
-  expect(year('2023-24').asFiled!.revenue).toBe(891_000)
-  expect(year('2021-22').asFiled!.revenue).toBe(40_290_000)
+test('keeps the suggestion and the first version beside the filed figures', () => {
+  expect(year('2023-24').suggested!.revenue).toBe(89_100_000)
+  expect(year('2021-22').firstFiled!.revenue).toBe(40_290_000)
 })
 
 test('does not compare a year with one that is missing', () => {
@@ -54,7 +54,7 @@ test('uses each filing correctly', () => {
   expect(use('S1081')).toEqual(['29/10/2019 repeat', '2019-10-29 used'])
   expect(use('S1166')).toEqual(['2022-10-27 replaced'])
   expect(use('S1190')).toEqual(['2019-06-30 doubtful'])
-  expect(use('S1239')).toEqual(['2024-10-30 corrected'])
+  expect(use('S1239')).toEqual(['2024-10-30 unverified'])
 })
 
 test('explains the clue in the loan filing number', () => {
@@ -63,7 +63,7 @@ test('explains the clue in the loan filing number', () => {
 })
 
 test('does not call the 2024-25 annual return missing', () => {
-  expect(issue('missing-returns').title).toBe('Five annual returns are missing')
+  expect(issue('missing-returns').title).toBe('Five annual returns are not in this list')
   expect(issue('missing-returns').found).toContain('2018-19 to 2021-22 and 2023-24')
   expect(issue('missing-returns').action).toContain('2024-25')
 })
@@ -75,11 +75,11 @@ test('tells the story', () => {
     'First profit',
     'Revenue more than doubled',
     'Slipped into a loss',
-    'No accounts on file',
+    'No accounts in this list',
     'Back in profit',
     'Revenue grew 55%',
-    'Revenue grew 40%',
-    'Revenue passed ₹10 crore',
+    'Revenue needs verification',
+    'Revenue of ₹11.25 crore',
   ])
   expect(story.facts.map(({ value }) => plain(value))).toEqual(['₹11.25 crore', '₹1.02 crore', 'Meera Joshi and Farah Khan', 'None'])
 })
@@ -91,17 +91,17 @@ test('says the first year was a part year', () => {
 test('writes the checklist', () => {
   const text = checklistText('Tarangini', issues)
   expect(text.match(/^\d\. .*$/gm)).toEqual([
-    '1. 2023-24 looks like it is in crores, not lakhs',
-    '2. The 2020-21 accounts are missing',
+    '1. 2023-24 may be in crores, not lakhs',
+    '2. The 2020-21 accounts are not in this list',
     '3. A loan is marked repaid before it was taken',
-    '4. Five annual returns are missing',
+    '4. Five annual returns are not in this list',
     '5. The 2019-20 accounts came after the usual date',
   ])
 })
 
-test('exports settled figures', () => {
+test('exports the figures of every year', () => {
   const lines = figuresCsv(story.chart).split('\r\n')
   expect(lines).toHaveLength(10)
-  expect(lines[8]).toContain('2023-24,89100000,7700000,8.6%')
-  expect(lines[5]).toBe('2020-21,,,,"The 2020-21 accounts are missing"')
+  expect(lines[7]).toMatch(/^2022-23,\w+,63800000,5400000,,,As filed,8\.5%,54\.5%,/)
+  expect(lines[5]).toBe('2020-21,,,,,,Not in this list,,,The 2020-21 accounts are not in this list')
 })

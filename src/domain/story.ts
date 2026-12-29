@@ -1,14 +1,14 @@
 import type { Analysis } from './analyse'
-import { accountsOf, active } from './checks/select'
+import { accountsOf, active, isReliable } from './checks/select'
 import { foundingDirectors, readBoard } from './checks/directors'
 import { lenderOf, loanAmount, matchLoans } from './checks/loans'
 import { formatDate, yearOfDate, yearsBetween, yearStart } from './dates'
-import { formatMoney, parseAmount, parseUnit, toRupees } from './money'
-import type { Figures, Filing, NumberedIssue } from './types'
+import { formatMoney, parseAmount } from './money'
+import type { Figures, Filing, NumberedIssue, Outcome } from './types'
 import { groupBy } from './group'
 import { countWord, list, listYears, plural, sentenceCase, textOf } from './words'
 
-export type Tone = 'good' | 'bad' | 'gap' | 'plain'
+export type Tone = 'good' | 'bad' | 'gap' | 'check' | 'plain'
 
 export interface StoryEvent {
   key: number
@@ -26,10 +26,24 @@ export interface Chapter {
   issues: NumberedIssue[]
 }
 
+export type YearStatus = 'ok' | 'verify' | 'missing' | 'unreadable'
+
+export const STATUS_LABEL: Record<YearStatus, string> = {
+  ok: 'As filed',
+  verify: 'Needs verification',
+  missing: 'Not in this list',
+  unreadable: 'Could not be read',
+}
+
 export interface ChartYear {
   year: string
-  settled: Figures | null
-  asFiled: Figures | null
+  key: number | null
+  id: string | null
+  status: YearStatus
+  filed: Figures | null
+  suggested: Figures | null
+  firstFiled: Figures | null
+  reason: string | null
   change: number | null
   issue: NumberedIssue | null
 }
@@ -114,63 +128,100 @@ const toEvent = (filing: Filing): StoryEvent => ({
   text: eventText(filing),
 })
 
-function buildChart(filings: Filing[], issues: NumberedIssue[], years: string[]): ChartYear[] {
-  const settled = new Map(accountsOf(filings).map((filing) => [filing.year, filing.figures]))
-  const asFiled = new Map<string, Figures>()
-  const firstFiled = filings
-    .filter(({ kind }) => kind === 'accounts')
-    .sort((a, b) => (a.filed ?? '').localeCompare(b.filed ?? ''))
-  for (const { raw, year } of firstFiled) {
-    if (asFiled.has(year!)) continue
-    const unit = parseUnit(raw.unit)!
-    asFiled.set(year!, {
-      unit,
-      revenue: toRupees(parseAmount(raw.revenue)!, unit),
-      profit: toRupees(parseAmount(raw.profit)!, unit),
-    })
-  }
+function buildChart({ filings, issues, rejected }: Analysis, years: string[]): ChartYear[] {
+  const accounts = new Map(accountsOf(filings).map((filing) => [filing.year, filing]))
+  const replaced = groupBy(filings.filter(({ use }) => use === 'replaced'), ({ year }) => year)
+  const unread = new Set(rejected.filter(({ kind }) => kind === 'accounts').map(({ year }) => year))
   return years.map((year, index) => {
-    const now = settled.get(year) ?? null
-    const before = index > 0 ? settled.get(years[index - 1]!) : undefined
+    const filing = accounts.get(year)
+    const before = index > 0 ? accounts.get(years[index - 1]!) : undefined
+    const first = (replaced.get(year) ?? []).sort((a, b) => (a.filed ?? '').localeCompare(b.filed ?? ''))[0]
+    const comparable = filing && before && isReliable(filing) && isReliable(before) && before.figures.revenue > 0
     return {
       year,
-      settled: now,
-      asFiled: asFiled.get(year) ?? null,
-      change: now && before && before.revenue > 0 ? now.revenue / before.revenue - 1 : null,
+      key: filing?.key ?? null,
+      id: filing?.id ?? null,
+      status: filing ? (isReliable(filing) ? 'ok' : 'verify') : unread.has(year) ? 'unreadable' : 'missing',
+      filed: filing?.figures ?? null,
+      suggested: filing?.suggestion?.figures ?? null,
+      firstFiled: first?.figures ?? null,
+      reason: filing?.doubt ?? null,
+      change: comparable ? filing.figures.revenue / before.figures.revenue - 1 : null,
       issue: issues.find((issue) => FIGURE_ISSUES.has(issue.code) && issue.years.includes(year)) ?? null,
     }
   })
 }
 
-function describeYear(row: ChartYear, earlier: ChartYear[]): Pick<Chapter, 'title' | 'tone' | 'body'> {
-  if (!row.settled) {
-    return { title: 'No accounts on file', tone: 'gap', body: 'We do not know the revenue or profit for this year.' }
-  }
-  const { revenue, profit } = row.settled
-  const known = earlier.filter(({ settled }) => settled)
-  const last = known.at(-1)
-  const consecutive = last !== undefined && last === earlier.at(-1)
-  const change = row.change
+type ReliableYear = ChartYear & { filed: Figures }
 
-  let comparison = ''
-  if (change !== null) comparison = `, ${changeText(change)}`
-  else if (last?.settled && !consecutive && last.settled.revenue > 0) {
-    comparison = `, against ${formatMoney(last.settled.revenue)} in ${last.year}`
+const isOk = (row: ChartYear): row is ReliableYear => row.status === 'ok'
+
+/** Compares with the year before, or else with the last year that can be relied on. */
+export function compareRevenue(row: ChartYear, earlier: ChartYear[]): string | null {
+  if (row.change !== null) return changeText(row.change)
+  const last = earlier.filter(isOk).at(-1)
+  if (!isOk(row) || !last || last.filed.revenue <= 0 || row.filed.revenue < 0) return null
+  const ratio = row.filed.revenue / last.filed.revenue
+  const span = yearStart(row.year) - yearStart(last.year)
+  if (span === 1) return null
+  const size = ratio >= 2 ? `${ratio.toFixed(1).replace(/\.0$/, '')} times` : ratio === 1 ? 'the same as' : `${percent(ratio - 1)} ${ratio > 1 ? 'above' : 'below'}`
+  return `${size} ${last.year}, ${plural(span, 'year')} earlier`
+}
+
+function describeProfit({ profit }: Figures, before: Figures | null): string {
+  if (!before) return `It made ${resultText(profit)}.`
+  const now = formatMoney(Math.abs(profit))
+  const then = formatMoney(Math.abs(before.profit))
+  if (profit > 0 && before.profit > 0) {
+    return profit === before.profit ? `Profit stayed at ${now}.` : `Profit ${profit > before.profit ? 'rose' : 'fell'} to ${now} from ${then}.`
   }
-  const body = `Revenue was ${formatMoney(revenue)}${comparison}, with ${resultText(profit)}.`
+  if (profit < 0 && before.profit < 0) {
+    return profit === before.profit ? `The loss stayed at ${now}.` : `The loss ${profit < before.profit ? 'grew' : 'shrank'} to ${now} from ${then}.`
+  }
+  return `It made ${resultText(profit)}, after ${resultText(before.profit)} the year before.`
+}
+
+function describeDoubt({ filed, suggested }: ChartYear): string {
+  const said = `The accounts say revenue was ${formatMoney(filed!.revenue)}, with ${resultText(filed!.profit)}.`
+  return suggested
+    ? `${said} If the unit is wrong and they are in ${suggested.unit}, revenue was ${formatMoney(suggested.revenue)}, with ${resultText(suggested.profit)}.`
+    : `${said} We do not use these figures to describe growth.`
+}
+
+function describeYear(row: ChartYear, earlier: ChartYear[], partYear: string | null): Pick<Chapter, 'title' | 'tone' | 'body'> {
+  if (row.status === 'missing') return { title: 'No accounts in this list', tone: 'gap', body: 'We do not know the revenue or profit for this year.' }
+  if (row.status === 'unreadable') return { title: 'Accounts could not be read', tone: 'gap', body: 'The record is damaged, so we do not know the revenue or profit.' }
+  if (!isOk(row)) return { title: 'Revenue needs verification', tone: 'check', body: describeDoubt(row) }
+
+  const { revenue, profit } = row.filed
+  const known = earlier.filter(isOk)
+  const last = known.at(-1)
+  const previous = earlier.at(-1)
+  const next = last !== undefined && last === previous
+  const complete = known.length === earlier.length
+
+  const comparison = compareRevenue(row, earlier)
+  const partial = next && last.year === partYear ? ', which was a part year' : ''
+  const body = [
+    `Revenue was ${formatMoney(revenue)}${comparison ? `, ${comparison}${partial}` : ''}.`,
+    describeProfit(row.filed, next ? last.filed : null),
+    previous?.status === 'verify' ? `Growth from ${previous.year} is not confirmed.` : '',
+    row.year === partYear ? 'The company was open for only part of this year.' : '',
+  ].filter(Boolean).join(' ')
 
   if (profit < 0) {
-    const title = !last ? 'Started with a loss' : last.settled!.profit < 0 ? 'Another loss' : 'Slipped into a loss'
+    const title = !last ? (row.year === partYear ? 'Started with a loss' : 'A loss') : !next ? 'A loss' : last.filed.profit < 0 ? 'Another loss' : 'Slipped into a loss'
     return { title, tone: 'bad', body }
   }
-  if (last && !known.some(({ settled }) => settled!.profit > 0) && profit > 0) return { title: 'First profit', tone: 'good', body }
-  if (last && last.settled!.profit < 0 && profit > 0) return { title: 'Back in profit', tone: 'good', body }
-  if (change !== null && change >= 1) return { title: 'Revenue more than doubled', tone: 'good', body }
+  if (last && complete && profit > 0 && !known.some(({ filed }) => filed.profit > 0)) return { title: 'First profit', tone: 'good', body }
+  if (last && last.filed.profit < 0 && profit > 0) return { title: known.some(({ filed }) => filed.profit > 0) ? 'Back in profit' : 'In profit', tone: 'good', body }
 
-  const best = Math.max(0, ...known.map(({ settled }) => settled!.revenue))
-  const milestone = MILESTONES.find((size) => revenue >= size && best < size)
-  if (milestone && last) return { title: `Revenue passed ${formatMoney(milestone)}`, tone: 'good', body }
-  if (change === null) return { title: last ? 'Accounts on file again' : 'First accounts on file', tone: 'plain', body }
+  const { change } = row
+  if (change === null) return { title: last ? `Revenue of ${formatMoney(revenue)}` : 'First accounts in this list', tone: 'plain', body }
+  if (change >= 1) return { title: 'Revenue more than doubled', tone: 'good', body }
+  const best = Math.max(0, ...known.map(({ filed }) => filed.revenue))
+  const milestone = complete ? MILESTONES.find((size) => revenue >= size && best < size) : undefined
+  if (milestone) return { title: `Revenue passed ${formatMoney(milestone)}`, tone: 'good', body }
   if (Math.abs(change) < 0.03) return { title: 'A steady year', tone: 'plain', body }
   return change > 0
     ? { title: `Revenue grew ${percent(change)}`, tone: 'good', body }
@@ -178,16 +229,37 @@ function describeYear(row: ChartYear, earlier: ChartYear[]): Pick<Chapter, 'titl
 }
 
 function buildHeadline(chart: ChartYear[]): string {
-  const known = chart.filter(({ settled }) => settled)
-  const first = known[0]
-  const last = known.at(-1)
-  if (!first?.settled || !last?.settled) return 'No accounts on file yet'
-  if (first === last) return `Revenue of ${formatMoney(last.settled.revenue)} in ${last.year}`
-  const span = yearStart(last.year) - yearStart(first.year)
-  const from = formatMoney(first.settled.revenue)
-  const to = formatMoney(last.settled.revenue)
-  const verb = last.settled.revenue >= first.settled.revenue ? 'grew' : 'fell'
-  return `Revenue ${verb} from ${from} to ${to} in ${plural(span, 'year')}`
+  const known = chart.filter(({ filed }) => filed)
+  const reliable = known.filter(isOk)
+  const first = reliable[0]
+  const last = reliable.at(-1)
+  if (!known.length) return 'No accounts in this list'
+  if (!first || !last) return known.length === 1 ? 'The revenue figure needs verification' : 'The revenue figures need verification'
+  const latest = `Revenue was ${formatMoney(last.filed.revenue)} in ${last.year}`
+  if (known.at(-1) !== last) return `${latest}. The latest year needs verification`
+  if (known[0] !== first) return `${latest}. Earlier years need verification`
+  if (first === last) return `Revenue of ${formatMoney(last.filed.revenue)} in ${last.year}`
+  const span = plural(yearStart(last.year) - yearStart(first.year), 'year')
+  if (last.filed.revenue === first.filed.revenue) return `Revenue was ${formatMoney(last.filed.revenue)}, the same as ${span} earlier`
+  const verb = last.filed.revenue > first.filed.revenue ? 'grew' : 'fell'
+  return `Revenue ${verb} from ${formatMoney(first.filed.revenue)} to ${formatMoney(last.filed.revenue)} in ${span}`
+}
+
+function describeOutcomes(issues: NumberedIssue[]): string {
+  const count = (...outcomes: Outcome[]) => issues.filter(({ outcome }) => outcomes.includes(outcome)).length
+  const settled = count('fixed')
+  const suggested = count('suggested')
+  const judged = count('assumed')
+  const open = count('open', 'conflict', 'unusual')
+  if (issues.length === 1) return settled ? 'We settled it.' : suggested ? 'We suggest a correction, which needs verification.' : judged ? 'We made a judgement, which needs checking.' : 'It needs an answer.'
+  const ours = [
+    settled && `settled ${settled === issues.length ? 'all of them' : countWord(settled)}`,
+    suggested && `suggested a correction for ${countWord(suggested)}`,
+    judged && `made a judgement on ${countWord(judged)}`,
+  ].filter((part): part is string => Boolean(part))
+  const rest = open === issues.length ? 'They all need an answer' : open ? `${countWord(open)} ${open === 1 ? 'needs' : 'need'} an answer` : ''
+  if (!ours.length) return `${rest}.`
+  return rest ? `We ${ours.join(', ')}, and ${rest}.` : `We ${list(ours)}.`
 }
 
 function buildSummary(filings: Filing[], issues: NumberedIssue[], chart: ChartYear[]): string[] {
@@ -199,39 +271,40 @@ function buildSummary(filings: Filing[], issues: NumberedIssue[], chart: ChartYe
       `The company started on ${formatDate(start.filed)}${directors.length ? ` with ${list(directors)} as ${directors.length === 1 ? 'its director' : 'directors'}` : ''}.`,
     )
   }
-  const known = chart.filter(({ settled }) => settled)
-  const losses = known.filter(({ settled }) => settled!.profit < 0).map(({ year }) => year)
+  const known = chart.filter(isOk)
+  const losses = known.filter(({ filed }) => filed.profit < 0).map(({ year }) => year)
   if (known.length > 1) {
-    if (!losses.length) sentences.push('It has not reported a loss in any year on file.')
-    else if (losses.length === known.length) sentences.push('It made a loss in every year on file.')
-    else if (losses.length <= 4) sentences.push(`It made a loss in ${listYears(losses)}, and no loss in the other years on file.`)
-    else sentences.push(`It made a loss in ${losses.length} of the ${known.length} years on file.`)
+    if (!losses.length) sentences.push('It has not reported a loss in any year we can rely on.')
+    else if (losses.length === known.length) sentences.push('It made a loss in every year we can rely on.')
+    else if (losses.length <= 4) sentences.push(`It made a loss in ${listYears(losses)}, and no loss in the other years we can rely on.`)
+    else sentences.push(`It made a loss in ${losses.length} of the ${known.length} years we can rely on.`)
   }
-  const missing = chart.filter(({ settled }) => !settled).map(({ year }) => year)
-  if (missing.length && known.length) sentences.push(`The accounts for ${listYears(missing)} are missing.`)
+  const missing = chart.filter(({ status }) => status === 'missing').map(({ year }) => year)
+  const verify = chart.filter(({ status }) => status === 'verify').map(({ year }) => year)
+  const gaps = [
+    missing.length && `the accounts for ${listYears(missing)} are not in this list`,
+    verify.length && `the figures for ${listYears(verify)} need verification`,
+  ].filter((part): part is string => Boolean(part))
+  if (gaps.length) sentences.push(`${sentenceCase(gaps.join(', and '))}.`)
   if (issues.length) {
-    const open = issues.filter(({ outcome }) => outcome === 'open').length
-    const settled = issues.length - open
-    const still = `${open === 1 ? 'needs' : 'need'} an answer`
-    const split = !open
-      ? 'We dealt with all of them.'
-      : !settled
-        ? `${open === 1 ? 'It' : 'They all'} still ${still}.`
-        : `We dealt with ${countWord(settled)}, and ${countWord(open)} still ${still}.`
-    sentences.push(`We found ${plural(issues.length, 'problem')} in the filings. ${split}`)
+    sentences.push(`We found ${plural(issues.length, 'problem')} in the filings. ${describeOutcomes(issues)}`)
   } else if (filings.length) sentences.push('We found no problems in the filings.')
   return sentences
 }
 
 function buildFacts(filings: Filing[], issues: NumberedIssue[], chart: ChartYear[]): Fact[] {
   const facts: Fact[] = []
-  const latest = chart.filter(({ settled }) => settled).at(-1)
-  if (latest?.settled) {
-    const { revenue, profit } = latest.settled
-    const margin = marginOf({ ...latest.settled, profit: Math.abs(profit) })
+  const at = chart.findLastIndex(({ filed }) => filed)
+  const latest = chart[at]
+  if (latest?.filed) {
+    const { revenue, profit } = latest.filed
+    const reliable = isOk(latest)
+    const margin = reliable ? marginOf({ ...latest.filed, profit: Math.abs(profit) }) : null
+    const comparison = compareRevenue(latest, chart.slice(0, at))
+    const fallback = reliable ? 'Latest accounts in this list' : 'As filed, needs verification'
     facts.push(
-      { label: `Revenue, ${latest.year}`, value: formatMoney(revenue), note: latest.change === null ? 'Latest accounts on file' : sentenceCase(changeText(latest.change)), issue: latest.issue },
-      { label: `${profit < 0 ? 'Loss' : 'Profit'}, ${latest.year}`, value: formatMoney(Math.abs(profit)), note: margin ? `${margin} of revenue` : 'Latest accounts on file', issue: latest.issue },
+      { label: `Revenue, ${latest.year}`, value: formatMoney(revenue), note: comparison ? sentenceCase(comparison) : fallback, issue: latest.issue },
+      { label: `${profit < 0 ? 'Loss' : 'Profit'}, ${latest.year}`, value: formatMoney(Math.abs(profit)), note: margin ? `${margin} of revenue` : fallback, issue: latest.issue },
     )
   }
 
@@ -256,7 +329,8 @@ function buildFacts(filings: Filing[], issues: NumberedIssue[], chart: ChartYear
   return facts
 }
 
-export function buildStory({ filings, issues }: Analysis): Story {
+export function buildStory(analysis: Analysis): Story {
+  const { filings, issues } = analysis
   const accounts = accountsOf(filings)
   const eventful = active(filings).filter(({ kind }) => kind !== 'accounts')
   const isPlaced = (filing: Filing) => filing.use !== 'doubtful' && storyYear(filing) !== null
@@ -267,7 +341,7 @@ export function buildStory({ filings, issues }: Analysis): Story {
   const missing = issues.find(({ code }) => code === 'missing-accounts')?.years ?? []
   const reported = [...accountYears, ...missing].sort()
   const chartYears = reported.length ? yearsBetween(reported[0]!, reported.at(-1)!) : []
-  const chart = buildChart(filings, issues, chartYears)
+  const chart = buildChart(analysis, chartYears)
 
   const started = filings.find(({ kind }) => kind === 'incorporation')?.filed
   const partYear = started && !started.endsWith('-04-01') ? yearOfDate(started) : null
@@ -280,12 +354,11 @@ export function buildStory({ filings, issues }: Analysis): Story {
       .map(toEvent)
     const summary =
       index >= 0
-        ? describeYear(chart[index]!, chart.slice(0, index))
+        ? describeYear(chart[index]!, chart.slice(0, index), partYear)
         : { title: 'Other filings', tone: 'plain' as const, body: 'There are no accounts for this year in the list.' }
     return {
       year,
       ...summary,
-      body: year === partYear && accountYears.includes(year) ? `${summary.body} The company was open for only part of this year.` : summary.body,
       events: events.slice(0, MAX_EVENTS),
       hiddenEvents: Math.max(0, events.length - MAX_EVENTS),
       issues: issues.filter((issue) => issue.years.includes(year)),

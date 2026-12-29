@@ -4,7 +4,7 @@ import type { Filing, Use } from '../domain/types'
 
 export const USE_LABEL: Record<Use, string> = {
   used: 'Used',
-  corrected: 'Used, unit corrected',
+  unverified: 'Needs verification',
   repeat: 'Repeat, not counted',
   replaced: 'Replaced by a later one',
   doubtful: 'Date not trusted',

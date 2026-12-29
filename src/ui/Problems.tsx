@@ -12,6 +12,9 @@ const MINOR = 50
 const OUTCOME: Record<Outcome, string> = {
   fixed: 'Settled',
   assumed: 'Our best reading',
+  suggested: 'Correction suggested',
+  conflict: 'Does not add up',
+  unusual: 'Unusual, worth a check',
   open: 'Needs an answer',
 }
 
@@ -37,11 +40,13 @@ export function Problems({ company, issues, filings }: { company: string; issues
     return () => removeEventListener('hashchange', reveal)
   }, [])
 
-  const count = (outcome: Outcome) => issues.filter((issue) => issue.outcome === outcome).length
+  const count = (...outcomes: Outcome[]) => issues.filter(({ outcome }) => outcomes.includes(outcome)).length
+  const unanswered = count('open', 'conflict', 'unusual')
   const parts = [
     count('fixed') && `${count('fixed')} settled`,
     count('assumed') && `${count('assumed')} our best reading`,
-    count('open') && `${count('open')} ${count('open') === 1 ? 'needs' : 'need'} an answer`,
+    count('suggested') && `${count('suggested')} with a suggested correction`,
+    unanswered && `${unanswered} ${unanswered === 1 ? 'needs' : 'need'} an answer`,
   ].filter(Boolean)
 
   return (

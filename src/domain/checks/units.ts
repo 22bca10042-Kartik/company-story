@@ -1,8 +1,8 @@
 import { groupBy } from '../group'
 import { formatMoney, UNIT_SIZE } from '../money'
-import type { Check, Figures, Issue, Unit } from '../types'
-import { list, sentenceCase } from '../words'
-import { accountsOf } from './select'
+import type { Check, Issue, Suggestion, Unit } from '../types'
+import { list } from '../words'
+import { accountsOf, isReliable, type AccountsFiling } from './select'
 
 const SUSPICIOUS = 10
 const BELIEVABLE = 4
@@ -35,14 +35,26 @@ export const checkMixedUnits: Check = (filings) => {
   }
 }
 
-/**
- * A figure is only changed when the years on both sides agree that it is wrong
- * and another unit makes it fit. With one neighbour we report and change nothing.
- */
+/** Groups years by size. If one group is larger, the others are the doubtful ones; if not, all are. */
+function doubtfulYears(accounts: AccountsFiling[]): Set<number> {
+  const bySize = [...accounts].sort((a, b) => a.figures.revenue - b.figures.revenue)
+  const groups: AccountsFiling[][] = []
+  for (const filing of bySize) {
+    const last = groups.at(-1)?.at(-1)
+    if (last && gap(last.figures.revenue, filing.figures.revenue) < SUSPICIOUS) groups.at(-1)!.push(filing)
+    else groups.push([filing])
+  }
+  const most = Math.max(...groups.map(({ length }) => length))
+  const trusted = groups.filter(({ length }) => length === most)
+  return new Set(accounts.filter((filing) => trusted.length > 1 || !trusted[0]!.includes(filing)).map(({ key }) => key))
+}
+
+/** Suggests another unit only when the years on both sides disagree with the filed one. Filed figures never change. */
 export const checkUnitSlips: Check = (filings) => {
   const issues: Issue[] = []
-  const corrected = new Map<number, Figures>()
-  const accounts = accountsOf(filings).filter(({ figures }) => figures.revenue > 0)
+  const suggestions = new Map<number, Suggestion>()
+  const doubts = new Map<number, string>()
+  const accounts = accountsOf(filings).filter((filing) => isReliable(filing) && filing.figures.revenue > 0)
 
   accounts.forEach((filing, index) => {
     const before = accounts[index - 1]
@@ -60,46 +72,54 @@ export const checkUnitSlips: Check = (filings) => {
       .sort((a, b) => gap(revenue * a.factor, expected) - gap(revenue * b.factor, expected))[0]!
     if (gap(revenue * best.factor, expected) > BELIEVABLE) return
 
-    const fixed: Figures = {
+    const figures = {
       unit: best.candidate,
       revenue: Math.round(revenue * best.factor),
       profit: Math.round(profit * best.factor),
     }
-    corrected.set(filing.key, fixed)
+    const reason = `The filed revenue is more than ten times ${value < low ? 'smaller' : 'larger'} than in ${before.year} and in ${after.year}. Read in ${best.candidate}, it fits both.`
+    suggestions.set(filing.key, { figures, reason })
+    doubts.set(filing.key, reason)
     issues.push({
       code: 'unit-slip',
-      title: `${filing.year} looks like it is in ${best.candidate}, not ${unit}`,
+      title: `${filing.year} may be in ${best.candidate}, not ${unit}`,
       found: `${filing.id} says revenue was ${formatMoney(revenue)}. The accounts before it show ${formatMoney(before.figures.revenue)} (${before.year}) and the ones after show ${formatMoney(after.figures.revenue)} (${after.year}).`,
-      action: `We read the figures as ${best.candidate}: revenue ${formatMoney(fixed.revenue)} and profit ${formatMoney(fixed.profit)}. That fits the years on both sides.`,
+      action: `We kept the filed figure. If it is in ${best.candidate}, revenue was ${formatMoney(figures.revenue)} and ${figures.profit < 0 ? 'the loss' : 'profit'} ${formatMoney(Math.abs(figures.profit))}, which fits the years on both sides. A real ${value < low ? 'fall' : 'rise'} for one year is also possible, so no growth figure uses this year.`,
       confirm: `Check the unit on the original ${filing.id} accounts.`,
-      outcome: 'assumed',
+      outcome: 'suggested',
       weight: 100,
       years: [filing.year],
       filings: [filing.key],
     })
   })
 
-  const settled = accounts.map((filing) => ({ ...filing, figures: corrected.get(filing.key) ?? filing.figures }))
-  settled.slice(1).forEach((filing, index) => {
-    const before = settled[index]!
-    if (gap(filing.figures.revenue, before.figures.revenue) < HUGE_JUMP) return
+  const rest = accounts.filter(({ key }) => !suggestions.has(key))
+  const jumps = rest.slice(1).flatMap((filing, index) => {
+    const before = rest[index]!
+    return gap(filing.figures.revenue, before.figures.revenue) < HUGE_JUMP ? [] : [{ before, filing }]
+  })
+  if (jumps.length) {
+    const reason = 'Revenue changes more than thirty times between two years, and the list does not explain why.'
+    for (const key of doubtfulYears(rest)) doubts.set(key, reason)
+  }
+  for (const { before, filing } of jumps) {
     issues.push({
       code: 'huge-jump',
       title: `Revenue changes suddenly in ${filing.year}`,
       found: `It goes from ${formatMoney(before.figures.revenue)} in ${before.year} to ${formatMoney(filing.figures.revenue)}.`,
-      action: 'We changed nothing. There are not enough years around it to say whether the unit is wrong.',
-      confirm: sentenceCase(`check the units on ${before.id} and ${filing.id}.`),
+      action: 'We changed nothing. It could be a real change or a wrong unit, so we do not use the doubtful years to describe growth.',
+      confirm: `Check the units on ${before.id} and ${filing.id}.`,
       outcome: 'open',
       weight: 95,
-      years: [filing.year],
+      years: [...new Set([before, filing].filter(({ key }) => doubts.has(key)).map(({ year }) => year))],
       filings: [before.key, filing.key],
     })
-  })
+  }
 
   return {
     filings: filings.map((filing) => {
-      const figures = corrected.get(filing.key)
-      return figures ? { ...filing, figures, use: 'corrected' } : filing
+      const doubt = doubts.get(filing.key)
+      return doubt ? { ...filing, use: 'unverified', doubt, suggestion: suggestions.get(filing.key) ?? null } : filing
     }),
     issues,
   }

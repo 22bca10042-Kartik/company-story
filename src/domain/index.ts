@@ -10,9 +10,11 @@ export interface CompanyView extends Analysis {
 
 export type Result = { ok: true; view: CompanyView } | { ok: false; problem: Problem }
 
-export function tellStory(source: string): Result {
+const localToday = () => new Date().toLocaleDateString('en-CA')
+
+export function tellStory(source: string, today = localToday()): Result {
   const file = readFile(source)
   if (!file.ok) return file
-  const analysis = analyse(file.filings, file.rejected)
+  const analysis = analyse(file.filings, file.rejected, today)
   return { ok: true, view: { company: file.company, ...analysis, story: buildStory(analysis), source } }
 }

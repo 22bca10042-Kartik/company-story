@@ -25,6 +25,8 @@ const KINDS: Record<string, Kind> = {
   'director left': 'director-left',
 }
 
+const kindOf = (form: string): Kind => KINDS[form.toLowerCase()] ?? 'other'
+
 const isRecord = (value: unknown): value is RawRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -44,7 +46,7 @@ function readRecord(raw: unknown, key: number): Filing | string {
   const form = textOf(raw.form)
   if (!form) return 'It does not say which form was filed.'
 
-  const kind = KINDS[form.toLowerCase()] ?? 'other'
+  const kind = kindOf(form)
   const year = parseYear(raw.financial_year)
   const filing: Filing = {
     key,
@@ -55,6 +57,8 @@ function readRecord(raw: unknown, key: number): Filing | string {
     filedRaw: textOf(raw.filed),
     year,
     figures: null,
+    suggestion: null,
+    doubt: null,
     use: 'used',
     raw,
   }
@@ -106,8 +110,14 @@ export function readFile(text: string): ReadResult {
     const result = readRecord(raw, index)
     if (typeof result !== 'string') filings.push(result)
     else {
-      const id = (isRecord(raw) && textOf(raw.id)) || `Record ${index + 1}`
-      rejected.push({ position: index + 1, id, reason: result })
+      const record = isRecord(raw) ? raw : {}
+      rejected.push({
+        position: index + 1,
+        id: textOf(record.id) || `Record ${index + 1}`,
+        kind: kindOf(textOf(record.form)),
+        year: parseYear(record.financial_year),
+        reason: result,
+      })
     }
   })
   return { ok: true, company: company || 'Unnamed company', filings, rejected }

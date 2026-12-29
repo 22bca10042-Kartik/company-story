@@ -1,12 +1,13 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import type { CompanyView } from '../domain'
-import { figuresCsv } from '../domain/exports'
+import { figuresCsv, readingJson } from '../domain/exports'
 import { asWritten, filedOn, USE_LABEL } from './describeFiling'
 import { download, fileSlug } from './download'
 
 const PAGE = 25
 
-export function Filings({ view: { filings, story, company, source } }: { view: CompanyView }) {
+export function Filings({ view }: { view: CompanyView }) {
+  const { filings, story, company, source } = view
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE)
   const search = useDeferredValue(query.trim().toLowerCase())
@@ -43,9 +44,14 @@ export function Filings({ view: { filings, story, company, source } }: { view: C
           Download the filings (JSON)
         </button>
         {story.chart.length > 0 && (
-          <button className="button plain" type="button" onClick={() => download(`${slug}-figures.csv`, `\uFEFF${figuresCsv(story.chart)}`, 'text/csv')}>
-            Download corrected figures (CSV)
-          </button>
+          <>
+            <button className="button plain" type="button" onClick={() => download(`${slug}-figures.csv`, `\uFEFF${figuresCsv(story.chart)}`, 'text/csv')}>
+              Download the figures (CSV)
+            </button>
+            <button className="button plain" type="button" onClick={() => download(`${slug}-reading.json`, readingJson(view), 'application/json')}>
+              Download our reading (JSON)
+            </button>
+          </>
         )}
       </div>
 

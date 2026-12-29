@@ -20,7 +20,13 @@ export interface Figures {
   profit: number
 }
 
-export type Use = 'used' | 'corrected' | 'repeat' | 'replaced' | 'doubtful'
+export interface Suggestion {
+  figures: Figures
+  reason: string
+}
+
+/** 'unverified' means the figures cannot be relied on; 'doubtful' means the date cannot. */
+export type Use = 'used' | 'unverified' | 'repeat' | 'replaced' | 'doubtful'
 
 export interface Filing {
   key: number
@@ -31,6 +37,8 @@ export interface Filing {
   filedRaw: string
   year: string | null
   figures: Figures | null
+  suggestion: Suggestion | null
+  doubt: string | null
   use: Use
   raw: RawRecord
 }
@@ -38,10 +46,12 @@ export interface Filing {
 export interface Rejected {
   position: number
   id: string
+  kind: Kind
+  year: string | null
   reason: string
 }
 
-export type Outcome = 'fixed' | 'assumed' | 'open'
+export type Outcome = 'fixed' | 'assumed' | 'suggested' | 'conflict' | 'unusual' | 'open'
 
 export interface Issue {
   code: string
@@ -64,4 +74,9 @@ export interface CheckResult {
   issues: Issue[]
 }
 
-export type Check = (filings: Filing[]) => CheckResult
+export interface CheckContext {
+  today: string
+  rejected: Rejected[]
+}
+
+export type Check = (filings: Filing[], context: CheckContext) => CheckResult

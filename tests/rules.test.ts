@@ -3,16 +3,8 @@ import { tellStory } from '../src/domain'
 import { parseDate, parseYear } from '../src/domain/dates'
 import { formatMoney } from '../src/domain/money'
 import { sampleText } from '../src/samples'
+import { accounts, open } from './helpers'
 
-const open = (filings: unknown) => {
-  const result = tellStory(JSON.stringify({ company: 'Test', filings }))
-  if (!result.ok) throw new Error(result.problem.title)
-  return result.view
-}
-const accounts = (year: string, revenue: unknown, extra: object = {}) => ({
-  id: `A${year.slice(0, 4)}`, form: 'Accounts', filed: `${Number(year.slice(0, 4)) + 1}-10-20`,
-  financial_year: year, unit: 'lakhs', revenue, profit: 1, ...extra,
-})
 const codes = (filings: unknown) => open(filings).issues.map(({ code }) => code)
 
 describe('files that cannot be read', () => {
@@ -30,13 +22,13 @@ describe('files that cannot be read', () => {
 })
 
 describe('unit slips', () => {
-  test('are corrected when both neighbours agree', () => {
+  test('get a suggestion, and keep the filed figure, when both neighbours agree', () => {
     const view = open([accounts('2020-21', 400), accounts('2021-22', 5), accounts('2022-23', 600)])
-    expect(view.story.chart[1]!.settled!.revenue).toBe(50_000_000)
+    expect(view.story.chart[1]).toMatchObject({ status: 'verify', filed: { revenue: 500_000 }, suggested: { revenue: 50_000_000 } })
   })
   test('are reported but not changed at the end of the record', () => {
     const view = open([accounts('2020-21', 400), accounts('2021-22', 500), accounts('2022-23', 6)])
-    expect(view.story.chart[2]!.settled!.revenue).toBe(600_000)
+    expect(view.story.chart[2]!.filed!.revenue).toBe(600_000)
     expect(view.issues.map(({ code }) => code)).toEqual(['huge-jump'])
   })
   test('real growth is left alone', () => {
@@ -47,7 +39,7 @@ describe('unit slips', () => {
 test('an unmarked second set of accounts is a best reading, not a certainty', () => {
   const view = open([accounts('2020-21', 10), accounts('2020-21', 12, { id: 'A2021', filed: '2021-12-01' })])
   expect(view.issues[0]).toMatchObject({ code: 'revised', outcome: 'assumed' })
-  expect(view.story.chart[0]!.settled!.revenue).toBe(1_200_000)
+  expect(view.story.chart[0]!.filed!.revenue).toBe(1_200_000)
 })
 
 test('different filings that share a number are all kept', () => {
@@ -69,7 +61,7 @@ test('damaged records are skipped and explained', () => {
 
 test('an empty company opens', () => {
   const view = open([])
-  expect(view.story.headline).toBe('No accounts on file yet')
+  expect(view.story.headline).toBe('No accounts in this list')
   expect(view.story.chapters).toEqual([])
 })
 
